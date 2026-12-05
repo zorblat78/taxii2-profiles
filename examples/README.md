@@ -78,6 +78,7 @@ Example objects of the types defined by the incident extension suite (`impact`, 
 | `T7_rule_max_above_type_max` | 1 | A rule's max_count cannot exceed its type's max_count, for any rule (not only the last). |
 | `T8_unresolved_behavior_unknown_value` | 1 | unresolved_object_behavior must be forbidden, allowed or counted. |
 | `T9_valid_template` | 1 | A minimal valid template loads and accepts a matching envelope. |
+| `T10_name_and_description` | 3 | A template may carry an optional name and description. They label the template and do not affect validation; name must be a non-empty string. |
 | `U2_any_ref_property` | 18 | Every _ref and _refs property is collected for resolution, at any depth: object_refs, created_by_ref, object_marking_refs, refs inside extensions and embedded refs such as sighting_of_ref, not only relationship source_ref and target_ref. The test store can resolve the 'store attack' attack pattern only. |
 | `U_resolve_external_matrix` | 72 | Every combination of resolve_external (unset, false, true) and unresolved_object_behavior (unset, forbidden, allowed, counted) against the same six envelopes. The cache folder (cache/) can resolve the 'store victim' identity but not the 'external victim'. Identity is limited to 1..2 objects so counting resolved and unresolved objects is visible. |
 | `V1_input_shapes` | 5 | TAXII 2.1 envelopes, STIX bundles and plain object lists all validate the same way. |

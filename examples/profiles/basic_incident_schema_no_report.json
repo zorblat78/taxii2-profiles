@@ -1,4 +1,6 @@
 {
+  "name": "Ransomware incident without report",
+  "description": "The same incident package as the report version (one incident with confidentiality and availability impacts, and identities with a CAGE code that the incident impacts), but a report is not allowed. Only the listed object types are allowed.",
   "allow_additional": false,
   "object_limits": {
     "incident": {

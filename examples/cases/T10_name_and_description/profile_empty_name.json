@@ -1,0 +1,8 @@
+{
+  "name": "",
+  "object_limits": {
+    "incident": {
+      "min_count": 1
+    }
+  }
+}

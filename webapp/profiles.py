@@ -1,0 +1,76 @@
+"""The profiles this service validates against, read once from a folder at startup.
+
+Every ``*.json`` file in the folder is a profile. It is identified by its file name without
+``.json`` and shown by its ``name`` when the template has one (otherwise by that file name), with
+its ``description`` if it has one. Each profile is checked with the validator when it is loaded: a
+profile that fails is still listed, with its problems, but cannot be chosen.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
+
+
+@dataclass
+class Profile:
+    name: str
+    path: Path
+    template: Optional[Dict[str, Any]] = None
+    errors: List[str] = field(default_factory=list)
+    label: str = ''
+    description: Optional[str] = None
+
+    @property
+    def valid(self) -> bool:
+        return self.template is not None and not self.errors
+
+    def summary(self) -> Dict[str, Any]:
+        return {'name': self.name, 'label': self.label or self.name, 'description': self.description,
+                'file': self.path.name, 'valid': self.valid, 'errors': self.errors}
+
+
+class ProfileLibrary:
+    def __init__(self, folder: Union[str, Path]):
+        self.folder = Path(folder)
+        if not self.folder.is_dir():
+            raise ValueError(f"Profile folder not found: {self.folder}")
+        self.profiles: Dict[str, Profile] = {}
+        self.reload()
+
+    def reload(self) -> None:
+        from .service import build_validator, InputError  # avoid an import cycle
+
+        profiles: Dict[str, Profile] = {}
+        for path in sorted(self.folder.glob('*.json'), key=lambda p: p.name.lower()):
+            profile = Profile(name=path.stem, path=path, label=path.stem)
+            try:
+                template = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(template, dict):
+                    if isinstance(template.get('name'), str) and template['name'].strip():
+                        profile.label = template['name'].strip()
+                    if isinstance(template.get('description'), str) and template['description'].strip():
+                        profile.description = template['description'].strip()
+                build_validator(template, {})
+                profile.template = template
+            except json.JSONDecodeError as exc:
+                profile.errors = [f"Not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})."]
+            except InputError as exc:
+                profile.errors = exc.message.splitlines()
+            profiles[profile.name] = profile
+        # two files with the same friendly name are told apart by their file names
+        labels: Dict[str, int] = {}
+        for p in profiles.values():
+            labels[p.label] = labels.get(p.label, 0) + 1
+        for p in profiles.values():
+            if labels[p.label] > 1:
+                p.label = f"{p.label} ({p.path.name})"
+        self.profiles = profiles
+
+    def list(self) -> List[Dict[str, Any]]:
+        return [p.summary() for p in self.profiles.values()]
+
+    def get(self, name: Any) -> Optional[Profile]:
+        return self.profiles.get(name) if isinstance(name, str) else None

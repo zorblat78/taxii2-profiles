@@ -2,9 +2,10 @@
 
 Updated 2026-12-05. This describes the code as committed after the validator plan (`validator-plan.md`) and Jeff's follow-up requests were implemented.
 
-**How to check it.** From the repo root, run `python -m pytest validator`. All 318 tests pass:
+**How to check it.** From the repo root, run `python -m pytest validator`. All 336 tests pass:
 - 20 in `validator/test_validator.py`: the original profile and envelope tests, plus the CLI tests.
-- 298 in `validator/test_cases.py`: 219 case runs across the 62 folders in `examples/cases`, plus 79 unit and example checks for resolution, batched lookups, limits, the local folder store, the STIX id format and STIX spec validation.
+- 301 in `validator/test_cases.py`: 222 case runs across the 63 folders in `examples/cases`, plus 79 unit and example checks for resolution, batched lookups, limits, the local folder store, the STIX id format and STIX spec validation.
+- 15 in `validator/test_public_api.py`: `last_matches`, the rule matching helpers, the ids and rule failures in error details, the error links, and the template `name` and `description`.
 
 Legend: **Done** means it works as described and has at least one test. **Open** means it is not built yet.
 
@@ -70,6 +71,12 @@ Done. The options are `-s`, `-t`, `-d`, `-v` (structured details for each error)
 ## Error reporting (`validator/ProfileValidationError.py`)
 
 Done. The error types are `missing_type`, `forbidden_type`, `no_match`, `unmatched_object`, `object_limit_exceeded`, `unresolved_reference`, `missing_relationship`, `forbidden_relationship`, `missing_embedded` and `forbidden_embedded`. `to_dict()` and equality include `missing_values` and `additional_values`. The `forbodden_relationship` typo and the mutable default arguments are fixed.
+
+Errors carry the ids a tool needs to suggest a fix: `no_match` has `details.candidates` (each other object of the type, with the rule that claimed it and the checks of this rule it fails), `unmatched_object` has `details.closest_rules` (each rule for the type with the checks it fails), a type `max_count` `forbidden_type` has `details.objects`, a rule `max_count` one has `details.matched`, `source_max` / `target_max` has `details.relationships`, and a `covered` `missing_embedded` has `details.sources`. Errors name rules, not copies of them, so a tool looks rule details up by name. A final pass before errors are returned adds `details.related_ids` (every id the error involves) and `details.related_errors` (positions of the other returned errors that involve any of the same objects), so an `unmatched_object` and the `no_match` it could satisfy point at each other. Messages are unchanged.
+
+## Public helpers and template labels
+
+Done. `validate_stix_document` keeps the rule matches it worked out in `validator.last_matches`, so tools need no second matching run. `match_rules(document)` reports which rule each object matches (steps 4 and 5, without validating or resolving), and `property_rule_holds`, `relationship_matches_rule` and `types_for_rule_ids` expose single checks. Templates may carry an optional `name` and `description` (schema and `validator.name` / `validator.description`); they do not affect validation (case T10). The example profiles have both. The example web app in `webapp/` uses all of these.
 
 ## Examples and tests
 

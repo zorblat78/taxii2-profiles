@@ -1,4 +1,6 @@
 {
+  "name": "Ransomware incident with report",
+  "description": "One incident using the incident extension, with a confidentiality impact and an availability impact listed in its impact_refs, at least one identity with a CAGE code that the incident has an impacts relationship to, and at least one report. Only the listed object types are allowed.",
   "allow_additional": false,
   "object_limits": {
     "incident": {

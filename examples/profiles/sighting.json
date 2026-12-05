@@ -1,4 +1,6 @@
 {
+  "name": "Sightings of attack patterns",
+  "description": "Sightings of attack patterns backed by observed data: every attack pattern is the subject of a sighting, every observed-data is referenced by a sighting, and the email addresses and user accounts are referenced by observed data. A report is required. Only the listed object types are allowed.",
   "allow_additional": false,
   "object_limits": {
     "attack-pattern": {

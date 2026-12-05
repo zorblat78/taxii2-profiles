@@ -1,0 +1,22 @@
+{
+  "description": "A template may carry an optional name and description. They label the template and do not affect validation; name must be a non-empty string.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": null,
+      "profile": "profile_bad_name.json",
+      "result": "template_error",
+      "contains": "name: 5 is not of type 'string'"
+    },
+    {
+      "document": null,
+      "profile": "profile_empty_name.json",
+      "result": "template_error",
+      "contains": "name"
+    }
+  ]
+}

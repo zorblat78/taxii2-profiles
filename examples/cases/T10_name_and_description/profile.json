@@ -1,0 +1,9 @@
+{
+  "name": "Minimal incident",
+  "description": "Accepts any submission that holds at least one incident. Shows the optional name and description, which label a template and do not affect validation.",
+  "object_limits": {
+    "incident": {
+      "min_count": 1
+    }
+  }
+}

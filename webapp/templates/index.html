@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STIX submission checker</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1>STIX submission checker</h1>
+  <p>Choose a profile, add your STIX submission and check it. If it does not pass, you will see what is wrong and how to fix it.</p>
+</header>
+
+<main>
+  <section class="inputs">
+    <div class="profile-pick">
+      <label for="profile"><h2>Profile</h2></label>
+      <select id="profile"><option value="">Loading profiles…</option></select>
+      <span id="profile-note" class="hint"></span>
+    </div>
+    <p id="profile-description" class="profile-description" hidden></p>
+
+    <div class="input-box">
+      <div class="input-head">
+        <h2>Submission</h2>
+        <div class="input-actions">
+          <select id="example"><option value="">Load a sample…</option></select>
+          <label class="file">Upload a file <input type="file" id="document-file" accept=".json,application/json"></label>
+        </div>
+      </div>
+      <textarea id="document" spellcheck="false" placeholder="Paste a TAXII envelope, STIX bundle or list of objects here, or upload a file"></textarea>
+    </div>
+
+    <div class="controls">
+      <button id="check" class="primary">Check submission</button>
+      <span class="spacer"></span>
+      <button id="undo" hidden>Undo last fix</button>
+      <button id="download" hidden>Download submission</button>
+    </div>
+  </section>
+
+  <section id="result" hidden>
+    <div id="banner"></div>
+    <div class="result-grid">
+      <div id="errors"></div>
+      <div id="objects-panel">
+        <h2>Submission objects</h2>
+        <div id="objects"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="preview">
+  <h2 id="preview-title">Preview change</h2>
+  <div id="preview-body"></div>
+  <div class="dialog-buttons">
+    <button id="preview-apply" class="primary">Apply this change</button>
+    <button id="preview-download">Download changed file</button>
+    <button id="preview-cancel">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="editor">
+  <h2>Edit object</h2>
+  <p class="hint">Change the object's JSON, then preview. The object's id cannot change.</p>
+  <textarea id="editor-text" spellcheck="false"></textarea>
+  <p id="editor-error" class="error-text"></p>
+  <div class="dialog-buttons">
+    <button id="editor-preview" class="primary">Preview</button>
+    <button id="editor-cancel">Cancel</button>
+  </div>
+</dialog>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
