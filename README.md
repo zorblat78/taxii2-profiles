@@ -7,7 +7,7 @@ TAXII templates describe what a TAXII submission must contain: which STIX object
 - `examples/` holds example templates, STIX envelopes and feature-by-feature test cases. See [examples/README.md](examples/README.md).
 - `extensions/` holds STIX extension schemas used for spec validation (the incident extension suite). See [extensions/README.md](extensions/README.md).
 - `docs/` holds the implementation status and plan for the validator.
-- `webapp/` is an example web service built on the library: pick a profile, check a submission, get guidance and fixes, or build a submission by answering the questions a profile's `question_order` lists. See [webapp/README.md](webapp/README.md). The `Dockerfile` builds it into a distroless container image with a MITRE ATT&CK object cache and the OASIS extension schemas (`docker build -t stix-checker .`; build data scripts in `docker/`).
+- `webapp/` is an example web service built on the library: pick a profile, check a submission, get guidance and fixes, or build a submission by answering the questions a profile's `question_order` lists. See [webapp/README.md](webapp/README.md). The `Dockerfile` builds it into a distroless container image with a MITRE ATT&CK object cache and the OASIS extension schemas (`docker build -t stix-checker .`; build data scripts in `docker/`). `lambda/build.sh` builds the same app, cache and schemas into an AWS Lambda deployment package instead.
 
 Quick start:
 

@@ -10,10 +10,12 @@ const wiz = {
   document: null,        // the uploaded submission text, or null when starting empty
   seed: '',
   timestamp: '',
-  answers: null,         // {instances, marking, rule_choice, fixes, links}
+  answers: null,         // {instances, marking, rule_choice, fixes, edits, links}
+  opened: new Set(),     // uploaded objects whose answers are open for editing
   steps: [],
   index: 0,              // current step; steps.length is the review
-  last: null,            // latest /api/build/generate answer
+  last: null,            // latest /api/build/generate answer (built only by Check submission)
+  lastKey: '',           // the answers it was built from, to tell when it is out of date
   seq: 0,
 };
 
@@ -36,9 +38,12 @@ async function openWizard(fromDocument) {
   wiz.document = fromDocument ? $('document').value : null;
   wiz.seed = newSeed();
   wiz.timestamp = new Date().toISOString();
-  wiz.answers = { instances: {}, rule_choice: {}, fixes: {}, links: {} };
+  wiz.answers = { instances: {}, rule_choice: {}, fixes: {}, edits: {}, links: {} };
+  wiz.opened = new Set();
   wiz.index = 0;
   wiz.last = null;
+  wiz.lastKey = '';
+  wiz.checking = false;
   $('wizard-title').textContent = (fromDocument ? 'Answer the remaining questions for “' : 'Build a submission for “') + p.label + '”';
   const plan = await post('/api/build/plan', buildPayload());
   if (plan.status !== 'ok') {
@@ -50,7 +55,7 @@ async function openWizard(fromDocument) {
   $('wizard').hidden = false;
   $('result').hidden = true;
   showStep();
-  refreshPreview();
+  clearDiagram();
   $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -95,14 +100,21 @@ function showProgress() {
   });
 }
 
-// the diagram and the review are rebuilt only on Next, Add another and Apply, not on every keystroke
+// moving between steps never calls the server to build: only Check submission on the review does
 function goTo(i) {
   if (i > wiz.index && !stepComplete(wiz.index, true)) return;
-  const forward = i > wiz.index;
   wiz.index = Math.max(0, Math.min(i, wiz.steps.length));
-  if (wiz.index >= wiz.steps.length) wiz.last = null;  // the review waits for a fresh build
   showStep();
-  if (forward) refreshPreview();
+}
+
+// the answers have changed since the last check (or there was none)
+function outOfDate() {
+  return !wiz.last || JSON.stringify(buildPayload()) !== wiz.lastKey;
+}
+
+function clearDiagram() {
+  $('wizard-diagram').replaceChildren(el('p', { class: 'hint diagram-empty' },
+    'The diagram of your submission appears here when you press Check submission on the review.'));
 }
 
 // ---------------------------------------------------------------- one step
@@ -125,13 +137,13 @@ function showStep() {
 
 function slotStep(box, step) {
   if (step.existing.length) {
-    box.append(el('div', { class: 'existing' }, 'Already in your submission: ',
-      el('ul', {}, step.existing.map((e) => el('li', {}, e.label)))));
+    box.append(el('p', { class: 'existing' }, 'Already in your submission. Open one to see or change its answers:'));
+    step.existing.forEach((e) => box.append(existingObject(step, e)));
   }
   const list = wiz.answers.instances[step.key];
   const canRemove = (i) => i >= step.need;
   list.forEach((values, i) => {
-    const name = step.role === 'author' && i === 0 ? 'You' : `${step.rule_name || step.type} ${i + 1}`;
+    const name = step.role === 'author' && i === 0 ? 'You' : (list.length + step.existing.length > 1 || i > 0 ? `${step.name} ${i + 1}` : step.name);
     const set = el('fieldset', { class: 'instance' }, el('legend', {}, name));
     if (!step.fields.length) set.append(el('p', { class: 'hint' }, 'Nothing to fill in: this object is made from the profile alone.'));
     step.fields.forEach((f) => set.append(fieldInput(f, values)));
@@ -146,19 +158,63 @@ function slotStep(box, step) {
     }
     box.append(set);
   });
-  const room = step.max === null || step.max === undefined || step.existing.length + list.length < step.max;
+  const room = (step.max === null || step.max === undefined || step.existing.length + list.length < step.max)
+    && typeRoom(step.type) > 0;
   if (room) {
     const label = list.length || step.existing.length ? 'Add another' : (step.optional ? 'Add more (optional)' : 'Add one');
-    box.append(el('button', { onclick: () => { list.push(defaults(step.fields)); showStep(); refreshPreview(); } }, label));
+    box.append(el('button', { onclick: () => { list.push(defaults(step.fields)); showStep(); } }, label));
   }
   if (!list.length && step.optional) {
-    box.append(el('p', { class: 'hint' }, 'This is optional. Press Next to skip it.'));
+    box.append(el('p', { class: 'hint' }, typeRoom(step.type) > 0 ? 'This is optional. Press Next to skip it.'
+      : `The profile allows no more ${step.type} objects, so there is nothing to add here. Press Next.`));
+  } else if (typeRoom(step.type) <= 0 && step.type_max !== null && step.type_max !== undefined && (step.max === null || step.max === undefined || step.existing.length + list.length < step.max)) {
+    box.append(el('p', { class: 'hint' }, `The profile allows at most ${step.type_max} ${step.type} object${step.type_max === 1 ? '' : 's'} in all.`));
   }
+}
+
+// an uploaded object of this step: its answers, folded away until opened. Only the answers the
+// person changes are sent (answers.edits), and the object keeps everything else it has.
+function existingObject(step, e) {
+  const edited = wiz.answers.edits[e.id] || {};
+  const values = { ...e.values, ...edited };
+  const changed = Object.keys(edited).length;
+  const summary = el('summary', {}, e.label, changed ? el('span', { class: 'optional' }, ' (changed)') : null);
+  const set = el('details', { class: 'existing-object', 'data-id': e.id }, summary);
+  set.open = wiz.opened.has(e.id);
+  set.addEventListener('toggle', () => { if (set.open) wiz.opened.add(e.id); else wiz.opened.delete(e.id); });
+  const body = el('fieldset', { class: 'instance-existing' });
+  if (!step.fields.length) body.append(el('p', { class: 'hint' }, 'Nothing to answer for this object.'));
+  step.fields.forEach((f) => body.append(fieldInput(f, values, () => {
+    const edits = wiz.answers.edits[e.id] || (wiz.answers.edits[e.id] = {});
+    edits[f.path] = values[f.path];
+    if (!summary.querySelector('.optional')) summary.append(el('span', { class: 'optional' }, ' (changed)'));
+  })));
+  if (changed) {
+    body.append(el('div', {}, el('button', { class: 'fix', onclick: () => { delete wiz.answers.edits[e.id]; showStep(); } }, 'Undo my changes')));
+  }
+  body.append(el('p', { class: 'hint' }, 'Your object is changed only when you use the result, and the review shows every change first.'));
+  set.append(body);
+  return set;
+}
+
+// object_limits for a type: objects of it planned so far (uploaded ones and every step's answers)
+function typeCount(type) {
+  const steps = wiz.steps.filter((s) => s.kind === 'slot' && s.type === type);
+  if (!steps.length) return 0;
+  return steps[0].type_existing + steps.reduce((n, s) => n + (wiz.answers.instances[s.key] || []).length, 0);
+}
+
+// how many more objects of the type the profile allows (Infinity when it sets no max_count)
+function typeRoom(type) {
+  const step = wiz.steps.find((s) => s.kind === 'slot' && s.type === type);
+  if (!step || step.type_max === null || step.type_max === undefined) return Infinity;
+  return step.type_max - typeCount(type);
 }
 
 function defaults(fields) {
   const values = {};
   fields.forEach((f) => {
+    if (f.required === false && f.default === undefined) return;  // optional questions start unanswered
     if (f.kind === 'timestamp') values[f.path] = wiz.timestamp.replace(/(\.\d{3})\d*Z$/, '$1Z');
     else if (f.default !== undefined) values[f.path] = JSON.parse(JSON.stringify(f.default));
   });
@@ -199,8 +255,16 @@ function fixStep(box, step) {
   if (chosen && chosen.help) box.append(el('p', { class: 'step-help' }, chosen.help));
   if (select.value) {
     const values = wiz.answers.fixes[step.id] || (wiz.answers.fixes[step.id] = { ...step.values });
-    if (!step.fields.length) box.append(el('p', { class: 'hint' }, 'Nothing to fill in: the missing parts are added for you.'));
-    step.fields.forEach((f) => box.append(fieldInput(f, values)));
+    // what the object is missing comes first; its other answers follow with the values it has
+    const needed = step.fields.filter((f) => (step.needed || []).includes(f.path));
+    const rest = step.fields.filter((f) => !(step.needed || []).includes(f.path));
+    if (!needed.length) box.append(el('p', { class: 'hint' }, 'Nothing to fill in: the missing parts are added for you.'));
+    else box.append(el('h4', {}, 'What it is missing'));
+    needed.forEach((f) => box.append(fieldInput(f, values)));
+    if (rest.length) {
+      box.append(el('h4', {}, 'What it already has'));
+      rest.forEach((f) => box.append(fieldInput(f, values)));
+    }
     box.append(el('p', { class: 'hint' }, 'Your object is changed only when you use the result, and the review shows every change first.'));
   }
 }
@@ -238,10 +302,18 @@ function fieldInput(f, values, onChange = () => {}) {
   const v = values[f.path];
   if (f.kind === 'enum') {
     input = el('select', { id });
-    input.append(el('option', { value: '' }, 'Choose…'));
+    input.append(el('option', { value: '' }, f.required === false ? '(no answer)' : 'Choose…'));
     f.options.forEach((o) => input.append(el('option', { value: o }, String(o))));
     input.value = v ?? '';
-    input.addEventListener('change', () => { set(input.value); refreshWhen(row.parentNode, values); });
+    input.addEventListener('change', () => {
+      set(input.value);
+      refreshWhen(row.parentNode, values);
+      // a time fidelity sets the precision of its timestamp's picker
+      if (f.path.endsWith('_fidelity') && row.parentNode) {
+        const pair = row.parentNode.querySelector(`.field[data-path="${CSS.escape(f.path.slice(0, -'_fidelity'.length))}"] .timestamp`);
+        if (pair) pair.refresh();
+      }
+    });
   } else if (f.kind === 'multi') {
     input = el('div', { class: 'checks', id });
     const chosen = new Set(Array.isArray(v) ? v : []);
@@ -280,10 +352,18 @@ function fieldInput(f, values, onChange = () => {}) {
     withSuggestions(entry, f, row, id);
     showChips();
     input.append(chips, el('div', { class: 'chip-entry' }, entry, el('button', { type: 'button', onclick: add }, 'Add')));
+  } else if (f.kind === 'boolean' && f.required === false) {
+    // an optional yes/no can also be left unanswered
+    input = el('select', { id });
+    [['', '(no answer)'], ['true', 'Yes'], ['false', 'No']].forEach(([x, t]) => input.append(el('option', { value: x }, t)));
+    input.value = v === true ? 'true' : v === false ? 'false' : '';
+    input.addEventListener('change', () => set(input.value === '' ? null : input.value === 'true'));
   } else if (f.kind === 'boolean') {
     input = el('input', { id, type: 'checkbox' });
     input.checked = !!v;
     input.addEventListener('change', () => set(input.checked));
+  } else if (f.kind === 'scale') {
+    input = scaleInput(id, f, v, set);
   } else if (f.kind === 'integer' || f.kind === 'number') {
     input = el('input', { id, type: 'number', step: f.kind === 'integer' ? '1' : 'any', min: f.minimum, max: f.maximum });
     input.value = v ?? '';
@@ -298,10 +378,19 @@ function fieldInput(f, values, onChange = () => {}) {
         const t = el('input', { type: 'text', placeholder: sf.help || sf.name });
         t.value = (items[i] && items[i][sf.name]) || '';
         t.addEventListener('input', () => { items[i] = { ...(items[i] || {}), [sf.name]: t.value }; set(items); });
-        sub.append(el('label', { class: 'hint' }, sf.name.replace(/_/g, ' ')), t);
+        if (sf.inline) {
+          t.placeholder = '';
+          t.id = id + '-' + i;
+          sub.append(t);
+        } else {
+          sub.append(el('label', { class: 'hint' }, sf.label || sf.name.replace(/_/g, ' ')), t);
+          if (sf.label && sf.help) sub.append(el('div', { class: 'hint' }, sf.help));
+        }
       });
       input.append(sub);
     });
+  } else if (f.kind === 'timestamp') {
+    input = timestampInput(id, v, set, () => values[`${f.path}_fidelity`]);
   } else {
     const multiline = f.kind === 'textarea';
     input = el(multiline ? 'textarea' : 'input', { id, type: multiline ? undefined : 'text',
@@ -310,11 +399,129 @@ function fieldInput(f, values, onChange = () => {}) {
     withSuggestions(input, f, row, id);
     input.addEventListener('input', () => set(input.value));
   }
-  row.prepend(el('label', { for: id }, f.label), input);
+  row.prepend(el('label', { for: id, title: f.path }, f.label,
+    f.required === false ? el('span', { class: 'optional' }, ' (optional)') : null), input);
   if (f.help) row.append(el('div', { class: 'help' }, f.help));
+  // a profile's own wording replaces the STIX description; that stays one click away
+  if (f.stix_help && f.stix_help !== f.help) row.append(el('details', { class: 'help' }, el('summary', {}, `STIX: ${f.path}`), f.stix_help));
   if (f.when) row.dataset.when = JSON.stringify(f.when);
   row.hidden = !whenHolds(f, values);
   return row;
+}
+
+// a number with a named scale (scale_mappings): a choice of the scale's entries, never a typed
+// number. Choosing an entry gives its default_value; an entry with no value (such as "Not
+// Specified") leaves the property out, so for a property STIX requires it is shown but not offered.
+function scaleInput(id, f, v, set) {
+  const empty = (e) => e.default_value === null || e.default_value === undefined;
+  const blank = f.scale.findIndex(empty);
+  const select = el('select', { id });
+  if (blank < 0 || f.required !== false) {
+    select.append(el('option', { value: '' }, f.required === false ? '(no answer)' : 'Choose…'));
+  }
+  f.scale.forEach((e, n) => {
+    const option = el('option', { value: String(n) },
+      e.name + (empty(e) && f.required !== false ? ' (a value is required)' : ''));
+    if (empty(e) && f.required !== false) option.disabled = true;
+    select.append(option);
+  });
+  const note = el('div', { class: 'hint scale-note' });
+  // the entry for a value: the one whose min_value-max_value range holds it
+  const entryFor = (value) => {
+    if (value === null || value === undefined || value === '') return f.required === false ? blank : -1;
+    return f.scale.findIndex((e) => !empty(e) && Number(value) >= e.min_value && Number(value) <= e.max_value);
+  };
+  const show = (n) => {
+    select.value = n >= 0 ? String(n) : '';
+    note.textContent = n >= 0 ? (f.scale[n].description || '') : '';
+  };
+  show(entryFor(v));
+  select.addEventListener('change', () => {
+    const e = f.scale[Number(select.value)];
+    const value = select.value === '' || !e || empty(e) ? null : e.default_value;
+    show(select.value === '' ? -1 : Number(select.value));
+    set(value);
+  });
+  return el('div', {}, select, note);
+}
+
+// a STIX timestamp (UTC, YYYY-MM-DDTHH:MM:SS[.sss]Z): typed as text, or picked with the browser's
+// date and time picker, or set to now. When the object has a fidelity for it (start_time_fidelity
+// for start_time), the picker asks only for that precision and the value carries no finer detail:
+// second, minute and hour are picked in local time and stored in UTC; day, month and year are
+// calendar dates, stored as midnight UTC on the first day of the period.
+const FIDELITY_PICKER = {
+  second: { type: 'datetime-local', step: '1' }, minute: { type: 'datetime-local', step: '60' },
+  hour: { type: 'datetime-local', step: '3600' }, day: { type: 'date' }, month: { type: 'month' },
+  year: { type: 'number', min: '1', max: '9999', step: '1', placeholder: 'Year' },
+};
+
+function stixTime(d, fidelity) {
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  if (!fidelity) return d.toISOString();
+  const u = { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(),
+    mi: d.getUTCMinutes(), s: d.getUTCSeconds() };
+  const order = ['year', 'month', 'day', 'hour', 'minute', 'second'];
+  const keep = order.indexOf(fidelity);
+  const part = (i, value, empty) => (keep >= i ? value : empty);
+  return `${pad(u.y, 4)}-${pad(part(1, u.mo, 1))}-${pad(part(2, u.d, 1))}T${pad(part(3, u.h, 0))}:`
+    + `${pad(part(4, u.mi, 0))}:${pad(part(5, u.s, 0))}Z`;
+}
+
+function timestampInput(id, v, set, fidelityOf = () => undefined) {
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  const text = el('input', { id, type: 'text', placeholder: 'YYYY-MM-DDTHH:MM:SS.sssZ' });
+  let picker = null;
+  const box = el('div', { class: 'timestamp' }, text);
+  const fidelity = () => (FIDELITY_PICKER[fidelityOf()] ? fidelityOf() : undefined);
+  const toPicker = (value) => {
+    const d = new Date(value);
+    if (!value || Number.isNaN(d.getTime())) { picker.value = ''; return; }
+    const f = fidelity();
+    if (f === 'year') picker.value = String(d.getUTCFullYear());
+    else if (f === 'month') picker.value = `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}`;
+    else if (f === 'day') picker.value = `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+    else {
+      const sec = !f || f === 'second' ? `:${pad(d.getSeconds())}` : ':00';
+      const min = f === 'hour' ? '00' : pad(d.getMinutes());
+      picker.value = `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${min}${sec}`;
+    }
+  };
+  const fromPicker = () => {
+    const f = fidelity();
+    const x = picker.value;
+    if (!x) return null;
+    if (f === 'year') return /^\d{1,4}$/.test(x) ? new Date(Date.UTC(Number(x), 0, 1)) : null;
+    if (f === 'month' || f === 'day') {
+      const [y, m, d] = x.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d || 1));
+    }
+    const d = new Date(x);  // no zone given: read as local time
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const use = (value) => { text.value = value; toPicker(value); set(value); };
+  // build (or rebuild, when the fidelity changes) the picker, and trim the value to the fidelity
+  box.refresh = () => {
+    const f = fidelity();
+    const spec = FIDELITY_PICKER[f] || FIDELITY_PICKER.second;
+    const next = el('input', { ...spec, class: 'picker', title: f ? `Pick the ${f} (${f === 'day' || f === 'month' || f === 'year' ? 'UTC' : 'your local time'})` : 'Pick a date and time (your local time)',
+      'aria-label': 'Pick a date and time' });
+    next.addEventListener('change', () => { const d = fromPicker(); if (d) use(stixTime(d, fidelity())); });
+    if (picker) picker.replaceWith(next); else box.append(next);
+    picker = next;
+    const d = new Date(text.value);
+    if (f && text.value && !Number.isNaN(d.getTime())) {
+      const trimmed = stixTime(d, f);
+      if (trimmed !== text.value) use(trimmed); else toPicker(text.value);
+    } else {
+      toPicker(text.value);
+    }
+  };
+  text.value = v ?? '';
+  box.refresh();
+  text.addEventListener('input', () => { toPicker(text.value); set(text.value); });
+  box.append(el('button', { type: 'button', class: 'now', onclick: () => use(stixTime(new Date(), fidelity())) }, 'Now'));
+  return box;
 }
 
 // an open vocabulary: offer its values as an optional dropdown, while any other value can be typed
@@ -362,43 +569,78 @@ function stepComplete(i, show = false) {
   if (step.kind === 'slot') {
     const sets = root.querySelectorAll('fieldset.instance');
     (wiz.answers.instances[step.key] || []).forEach((values, n) => check(step.fields, values, show ? sets[n] : null));
+    // a required answer of an uploaded object cannot be cleared
+    step.existing.forEach((e) => {
+      const edits = wiz.answers.edits[e.id];
+      if (!edits) return;
+      const box = root.querySelector(`details.existing-object[data-id="${CSS.escape(e.id)}"]`);
+      const before = ok;
+      check(step.fields.filter((f) => f.path in edits), { ...e.values, ...edits }, show ? box : null);
+      if (show && box && before && !ok) box.open = true;
+    });
   } else if (step.kind === 'fix' && wiz.answers.rule_choice[step.id]) {
     check(step.fields, wiz.answers.fixes[step.id] || {}, show ? root : null);
   }
   if (!ok && show) {
     $('wizard-error').textContent = 'Fill in the highlighted fields first.';
     $('wizard-error').hidden = false;
+    return ok;
+  }
+  // the last step for a type checks the type's min_count and max_count (object_limits)
+  if (step.kind === 'slot') {
+    const last = wiz.steps.map((s, n) => [s, n]).filter(([s]) => s.kind === 'slot' && s.type === step.type).pop()[1];
+    const count = typeCount(step.type);
+    let message = '';
+    if (i === last && count < step.type_min) {
+      const names = wiz.steps.filter((s) => s.kind === 'slot' && s.type === step.type).map(stepName);
+      message = `The profile needs at least ${step.type_min} ${step.type} object${step.type_min === 1 ? '' : 's'} and you have ${count}. `
+        + `Add ${step.type_min - count} more` + (names.length > 1 ? ` in any of: ${names.join(', ')}.` : '.');
+    } else if (step.type_max !== null && step.type_max !== undefined && count > step.type_max) {
+      message = `The profile allows at most ${step.type_max} ${step.type} object${step.type_max === 1 ? '' : 's'} and you have ${count}. Remove ${count - step.type_max}.`;
+    }
+    if (message) {
+      ok = false;
+      if (show) { $('wizard-error').textContent = message; $('wizard-error').hidden = false; }
+    }
   }
   return ok;
 }
 
 // ---------------------------------------------------------------- generate and review
 
-async function refreshPreview() {
+async function checkSubmission() {
   const seq = ++wiz.seq;
+  const payload = buildPayload();
+  const key = JSON.stringify(payload);
+  wiz.checking = true;
+  showStep();
   let res;
-  try { res = await post('/api/build/generate', buildPayload()); } catch (e) { return; }
+  try { res = await post('/api/build/generate', payload); } catch (e) { res = { status: 'request_error', messages: [String(e)] }; }
   if (seq !== wiz.seq || !wiz.open) return;
+  wiz.checking = false;
   wiz.last = res;
-  if (res.status !== 'ok') {
-    if (wiz.index >= wiz.steps.length) showStep();
-    return;
-  }
-  const objects = (res.document && res.document.objects) || [];
-  // mark problems only on the review: while questions are still open, gaps are expected
-  const flagged = new Set();
-  if (wiz.index >= wiz.steps.length) {
+  wiz.lastKey = key;
+  if (res.status === 'ok') {
+    const flagged = new Set();
     ((res.result && res.result.errors) || []).filter((e) => !e.supply_as_stix)
       .forEach((e) => (e.guidance.objects || []).forEach((id) => flagged.add(id)));
+    drawDiagram((res.document && res.document.objects) || [], flagged, null, 'wizard-diagram');
   }
-  drawDiagram(objects, flagged, null, 'wizard-diagram');
   if (wiz.index >= wiz.steps.length) showStep();
 }
 
 function showReview(box) {
   box.append(el('h3', {}, 'Review'));
+  const stale = outOfDate();
+  const check = el('button', { class: 'primary', id: 'wizard-check', onclick: () => checkSubmission() }, 'Check submission');
+  if (wiz.checking) { check.disabled = true; check.textContent = 'Checking…'; }
+  box.append(el('div', { class: 'controls' }, check));
   const res = wiz.last;
-  if (!res) { box.append(el('p', { class: 'hint' }, 'Building…')); return; }
+  if (!res || wiz.checking) {
+    if (!wiz.checking) box.append(el('p', { class: 'hint' }, 'Press Check submission to build the submission from your answers and check it against the profile.'));
+    return;
+  }
+  if (stale) box.append(el('p', { class: 'error-text' }, 'Your answers changed since the last check. Press Check submission again to see the result for them.'));
   if (res.status !== 'ok') {
     box.append(el('p', { class: 'error-text' }, (res.messages || ['The submission could not be built.']).join(' ')));
     return;
@@ -442,14 +684,14 @@ function showReview(box) {
   });
 
   const text = JSON.stringify(res.document, null, 2);
-  box.append(el('div', { class: 'controls' },
-    el('button', { class: 'primary', onclick: () => useResult(text, res.result) }, 'Use this submission'),
-    el('button', { onclick: () => download(text, 'built-submission.json') }, 'Download')));
+  const use = el('button', { class: 'primary', onclick: () => useResult(text, res.result) }, 'Use this submission');
+  const save = el('button', { onclick: () => download(text, 'built-submission.json') }, 'Download');
+  use.disabled = save.disabled = stale;  // only a result checked from the current answers can be used
+  box.append(el('div', { class: 'controls' }, use, save));
 }
 
 function linkQuestions(box, links) {
-  const apply = el('button', { class: 'primary', hidden: '' }, 'Apply link choices');
-  apply.addEventListener('click', () => refreshPreview());
+  const apply = el('p', { class: 'hint', hidden: '' }, 'Press Check submission to use these link choices.');
   const changed = () => { apply.hidden = false; };
   const selects = {};  // question key -> its select, so bulk choices show at once
   const choose = (q, value) => {

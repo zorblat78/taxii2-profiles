@@ -8,12 +8,14 @@ from webapp import service
 from webapp.app import create_app, main
 
 PROFILES = service.REPO_ROOT / 'examples' / 'profiles'
+NO_REPORT = Path(__file__).resolve().parent / 'data' / 'no_report.json'  # the incident profile without a report
 
 
 @pytest.fixture
 def profile_dir(tmp_path):
     for p in PROFILES.glob('*.json'):
         shutil.copy(p, tmp_path / p.name)
+    shutil.copy(NO_REPORT, tmp_path / 'no_report.json')
     (tmp_path / 'broken.json').write_text('{"object_limits": {"relationship": {}}}', encoding='utf-8')
     (tmp_path / 'not_json.json').write_text('{', encoding='utf-8')
     (tmp_path / 'notes.txt').write_text('ignored', encoding='utf-8')
@@ -34,7 +36,7 @@ def sample(name):
 def test_profiles_are_listed_by_file_name(client):
     data = client.get('/api/profiles').get_json()
     by_name = {p['name']: p for p in data['profiles']}
-    assert set(by_name) == {'basic_incident_schema', 'basic_incident_schema_no_report', 'sighting', 'broken',
+    assert set(by_name) == {'basic_incident_schema', 'no_report', 'sighting', 'broken',
                             'not_json', 'plain', 'twin'}
     assert by_name['sighting']['valid'] is True
     assert by_name['broken']['valid'] is False and by_name['broken']['errors']
@@ -44,7 +46,7 @@ def test_profiles_are_listed_by_file_name(client):
 def test_profiles_show_name_and_description(client):
     by_name = {p['name']: p for p in client.get('/api/profiles').get_json()['profiles']}
     incident = by_name['basic_incident_schema']
-    assert incident['label'] == 'Ransomware incident with report'
+    assert incident['label'] == 'Incident Report'
     assert incident['description'].startswith('One incident')
     assert by_name['plain']['label'] == 'plain' and by_name['plain']['description'] is None
     # two profiles with the same name are told apart by file name
@@ -55,8 +57,8 @@ def test_profiles_show_name_and_description(client):
 def test_validate_by_profile_name(client):
     ok = client.post('/api/validate', json={'profile': 'basic_incident_schema',
                                             'document': sample('incident_ransom_report.json')}).get_json()
-    assert ok['status'] == 'pass' and ok['profile'] == 'Ransomware incident with report'
-    bad = client.post('/api/validate', json={'profile': 'basic_incident_schema_no_report',
+    assert ok['status'] == 'pass' and ok['profile'] == 'Incident Report'
+    bad = client.post('/api/validate', json={'profile': 'no_report',
                                              'document': sample('incident_ransom_report.json')}).get_json()
     assert bad['status'] == 'fail'
     assert bad['errors'][0]['error_type'] == 'forbidden_type'
@@ -70,9 +72,9 @@ def test_unknown_or_invalid_profile_is_refused(client):
 
 def test_preview_then_download_shape(client):
     doc = sample('incident_ransom_report.json')
-    bad = client.post('/api/validate', json={'profile': 'basic_incident_schema_no_report', 'document': doc}).get_json()
+    bad = client.post('/api/validate', json={'profile': 'no_report', 'document': doc}).get_json()
     fix = bad['errors'][0]['guidance']['fixes'][0]
-    res = client.post('/api/preview', json={'profile': 'basic_incident_schema_no_report', 'document': doc,
+    res = client.post('/api/preview', json={'profile': 'no_report', 'document': doc,
                                             'operations': fix['operations']})
     data = res.get_json()
     assert res.status_code == 200 and data['status'] == 'ok'

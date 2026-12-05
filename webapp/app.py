@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from flask import Flask, abort, jsonify, render_template, request
+from flask import Flask, abort, jsonify, render_template, request, url_for
 
 from . import service
 from .profiles import ProfileLibrary
@@ -69,6 +69,18 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
     library = ProfileLibrary(profile_dir, validator_options)
 
     app = Flask(__name__)
+
+    @app.context_processor
+    def asset_urls():
+        # static URLs carry the file's modification time, so a browser never keeps running an old
+        # copy of the wizard's scripts after the app is updated
+        def asset(filename: str) -> str:
+            try:
+                version = int((Path(app.static_folder) / filename).stat().st_mtime)
+            except OSError:
+                version = 0
+            return url_for('static', filename=filename, v=version)
+        return {'asset': asset}
     app.config['MAX_CONTENT_LENGTH'] = max_upload_bytes
     app.config['PROFILES'] = library
     app.json.sort_keys = False
@@ -161,7 +173,10 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
     return app
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """The command line arguments. The AWS Lambda entry point (lambda/lambda_function.py) parses
+    the same arguments, saved in its package at build time, so both deployments share one set of
+    settings."""
     parser = argparse.ArgumentParser(prog='python -m webapp.app',
                                      description='Web service that checks STIX submissions against TAXII template profiles.')
     parser.add_argument('--profiles', required=True,
@@ -193,6 +208,20 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="'flask' is Flask's development server (default); 'waitress' is a production "
                              "WSGI server (pip install waitress), used by the container image")
     parser.add_argument('--threads', type=int, default=4, help='worker threads for --server waitress (default 4)')
+    return parser
+
+
+def app_from_args(args: argparse.Namespace) -> Flask:
+    """create_app with the settings parsed by build_parser. Raises ValueError like create_app."""
+    return create_app(args.profiles, max_objects=args.max_objects,
+                      stix_validation=not args.no_stix_validation, store_dir=args.store_dir,
+                      samples_dir=None if args.no_samples else (args.samples or SAMPLES_DIR),
+                      schema_path=args.schema, extension_dir=args.extensions,
+                      max_upload_bytes=int(args.max_upload_mb * 1024 * 1024), max_depth=args.max_depth)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.server == 'waitress' and args.debug:
         parser.error('--debug works only with --server flask')
@@ -200,11 +229,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.error('--threads must be 1 or more')
 
     try:
-        app = create_app(args.profiles, max_objects=args.max_objects,
-                         stix_validation=not args.no_stix_validation, store_dir=args.store_dir,
-                         samples_dir=None if args.no_samples else (args.samples or SAMPLES_DIR),
-                         schema_path=args.schema, extension_dir=args.extensions,
-                         max_upload_bytes=int(args.max_upload_mb * 1024 * 1024), max_depth=args.max_depth)
+        app = app_from_args(args)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

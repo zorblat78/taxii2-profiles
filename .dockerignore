@@ -12,3 +12,6 @@ docs
 Dockerfile
 .dockerignore
 docker/test_*.py
+build/
+dist/
+lambda/

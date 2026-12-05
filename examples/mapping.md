@@ -8,10 +8,5 @@ basic_incident_schema.json:
     incident_ransom_report.json with objects left out of the report: reject (missing_embedded)
     observed_data_report: reject (missing incident, identity and impact)
 
-basic_incident_schema_no_report.json:
-    incident_ransom_no_report.json: accepted
-    incident_ransom_report.json: reject (report max_count 0)
-    observed_data_report: reject (report max_count 0, missing incident)
-
 sighting.json:
     observed_data_report: accepted

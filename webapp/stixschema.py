@@ -12,7 +12,7 @@ A field is a dict:
 
     {"path": "extensions.availability-ext.availability_impact", "name": "availability_impact",
      "kind": "text" | "textarea" | "enum" | "multi" | "list" | "integer" | "number" | "boolean"
-             | "timestamp" | "ref" | "refs",
+             | "timestamp" | "ref" | "refs" | "scale" (a number asked as a scale's entries),
      "options": [...],         # enum and multi: the allowed values
      "suggestions": [...],     # text and list: open vocabulary values, offered but not enforced
      "fixed": value,           # set without asking (an enum with one allowed value)
@@ -307,3 +307,75 @@ def property_schema(obj_type: str, name: str, extension_dir: Optional[str] = Non
             if node is not None:
                 return field_for(name, node, schema, name)
     return field_for(name, {}, {}, name)
+
+
+def _properties_of(node: Any, root: Dict[str, Any]) -> Dict[str, Any]:
+    """Every property an object schema node declares, through allOf, anyOf and oneOf (core schema
+    references outside the file are not followed)."""
+    props: Dict[str, Any] = {}
+    node = _resolve_local(node, root)
+    if not isinstance(node, dict):
+        return props
+    for key in ('allOf', 'anyOf', 'oneOf'):
+        for part in node.get(key, []) or []:
+            if isinstance(part, dict) and isinstance(part.get('$ref'), str) and not part['$ref'].startswith('#'):
+                continue
+            for name, sub in _properties_of(part, root).items():
+                props.setdefault(name, sub)
+    props.update(node.get('properties') or {})
+    return props
+
+
+def path_field(obj_type: str, path: str, extension_dir: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The field for any property a question can name, required or not: a top-level property
+    (``description``), or one inside an extension, by extension definition id
+    (``extensions.extension-definition--....criticality``) or by the name of a predefined
+    sub-extension of an extension-defined type (``extensions.confidentiality-ext.record_count``).
+    None when no schema declares it."""
+    parts = path.split('.')
+    if len(parts) == 1:
+        schema = core_schema(obj_type)
+        if schema is None:
+            ext_id = new_object_extension(extension_dir, obj_type)
+            schema = extension_schema(extension_dir, ext_id) if ext_id else None
+        if schema is None:
+            return None
+        node = _properties_of(schema, schema).get(parts[0])
+        if node is None and not is_sco(obj_type):
+            # the common properties every SDO and SRO has (confidence, labels, lang, ...)
+            core = _load(str(BUNDLED / 'common' / 'core.json'))
+            node = _properties_of(core, core).get(parts[0])
+            if node is not None and parts[0] not in GENERATED:
+                return field_for(parts[0], node, core, path)
+            return None
+        return field_for(parts[0], node, schema, path) if node is not None else None
+    if len(parts) == 3 and parts[0] == 'extensions':
+        ext, name = parts[1], parts[2]
+        if ext.startswith('extension-definition--'):
+            schema = extension_schema(extension_dir, ext)
+        else:
+            ext_id = new_object_extension(extension_dir, obj_type)
+            schema = extension_schema(extension_dir, ext_id) if ext_id else None
+        if schema is None:
+            return None
+        node = _properties_of(_extension_node(schema, ext), schema).get(name)
+        return field_for(name, node, schema, path) if node is not None else None
+    return None
+
+
+def scaled_field(field: Dict[str, Any], subquestion: Optional[Dict[str, Any]],
+                 scales: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """A numeric field whose subquestion names a ``scale_name`` is asked as a choice of that scale's
+    entries (``scale_mappings``) instead of as a number: kind ``scale``, with the entries in
+    ``scale`` and the number kind kept in ``value_kind``. Choosing an entry gives its
+    ``default_value``; an entry whose values are null (such as "Not Specified") leaves the property
+    out. Any other field, or a scale_name with no scale, is returned unchanged."""
+    name = (subquestion or {}).get('scale_name')
+    scale = (scales or {}).get(name) if name else None
+    if not scale or field.get('kind') not in ('integer', 'number'):
+        return field
+    out = dict(field, kind='scale', value_kind=field['kind'], scale_name=name,
+               scale=[dict(e) for e in scale if isinstance(e, dict)])
+    for key in ('minimum', 'maximum', 'default'):  # the person picks an entry; no number is assumed
+        out.pop(key, None)
+    return out

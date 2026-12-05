@@ -61,6 +61,8 @@ def fill(steps, overrides=None):
                     continue
                 if f['kind'] == 'enum':
                     values[f['path']] = f['options'][0]
+                elif f['kind'] == 'scale':
+                    values[f['path']] = next(e['default_value'] for e in f['scale'] if e['default_value'] is not None)
                 elif f['kind'] in ('integer', 'number'):
                     values[f['path']] = f.get('minimum', 1)
                 elif f['kind'] == 'objects':
@@ -101,25 +103,72 @@ def build_with_defaults(template, document=None, answers=None):
 def test_steps_follow_question_order_with_rule_descriptions():
     steps = plan(profile('basic_incident_schema'))['steps']
     assert [s['key'] for s in steps] == [
-        'incident:incident-1', 'identity:impacted-entity', 'impact:impact-confidentiality',
-        'impact:impact-availability', 'impact:impact-other', 'report:report-1']
+        'incident:incident-1', 'identity:impacted-entity', 'impact:impact-confidentiality-pii', 'impact:impact-confidentiality-other', 'impact:impact-availability',
+        'impact:impact-external', 'impact:impact-integrity', 'impact:impact-economic', 'impact:impact-physical',
+        'impact:impact-traceability',
+        'event:events', 'task:tasks', 'report:report-1']
     assert steps[0]['help'] == 'The incident itself, with the incident core extension filled in.'
+    assert [s['title'] for s in steps] == [
+        'Incident', 'Impacted Organization', 'Personal Information (PII) Impact',
+        'Other Information Confidentiality Impacts', 'Availability Impact', 'External Impact', 'Integrity Impact',
+        'Economic Impact', 'Physical Impact', 'Traceability Impact', 'Events', 'Tasks', 'Report']
 
 
-def test_only_required_fields_are_asked():
+def test_question_names_and_subquestions_replace_stix_names():
+    steps = {s['key']: s for s in plan(profile('basic_incident_schema'))['steps']}
+    org = steps['identity:impacted-entity']
+    assert org['title'] == org['name'] == 'Impacted Organization'
+    name, cage = org['fields'][:2]
+    assert (name['path'], name['label']) == ('name', 'Organization Name')
+    assert name['help'] == 'The name of the organization that this incident impacted.'
+    assert name['stix_help'] == 'The name of this Identity.'  # still available
+    # a subquestion for a value inside a list of objects names the whole field
+    assert cage['label'] == 'CAGE Code' and cage['items'][0]['fields'][0]['inline'] is True
+    # fields are asked in the order the subquestions list them
+    report = steps['report:report-1']
+    assert [f['label'] for f in report['fields']] == ['Report Title', 'Publication Date', 'Description', 'Report Types', 'Confidence']
+
+
+def test_subquestions_also_word_the_questions_about_uploaded_objects():
+    document = load(STIX / 'incident_ransom_report.json')
+    identity = next(o for o in document['objects'] if o['type'] == 'identity')
+    del identity['external_references']
+    steps = plan(profile('basic_incident_schema'), document, {'rule_choice': {identity['id']: 'CAGE Identity'}})['steps']
+    assert steps[0]['needed'] == ['external_references']
+    assert next(f['label'] for f in steps[0]['fields'] if f['path'] == 'external_references') == 'CAGE Code'
+
+
+def test_a_subquestion_for_a_field_that_is_not_asked_is_a_warning():
+    template = copy.deepcopy(profile('sighting'))
+    template['question_order'][0]['subquestions'].append(
+        {'property_path': 'no_such_property', 'name': 'Nothing', 'details': 'No schema defines it.'})
+    assert plan(template)['warnings'] == [
+        "question_order entry 1 (attack-pattern 'attack'): subquestion 'Nothing' is for no_such_property, which the "
+        "wizard does not ask; it is not shown."]
+
+
+def test_required_fields_and_optional_questions():
     steps = {s['key']: s for s in plan(profile('basic_incident_schema'))['steps']}
     ext = 'extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.'
-    assert [f['path'] for f in steps['incident:incident-1']['fields']] == [
-        'name', ext + 'determination', ext + 'investigation_status']
+    incident = steps['incident:incident-1']['fields']
+    assert [f['path'] for f in incident if f['required']] == ['name', ext + 'determination', ext + 'investigation_status']
+    # a subquestion for a property neither STIX nor the rule requires is asked as optional
+    assert [f['path'] for f in incident if not f['required']] == [
+        'confidence', 'description', ext + 'incident_types', ext + 'detection_methods', ext + 'criticality', ext + 'recoverability']
+    assert all('default' not in f for f in incident if not f['required'])
     # STIX requires name; the profile requires a CAGE code external reference
-    identity = {f['path']: f for f in steps['identity:impacted-entity']['fields']}
+    identity = {f['path']: f for f in steps['identity:impacted-entity']['fields'] if f['required']}
     assert set(identity) == {'name', 'external_references'}
-    assert identity['external_references']['items'] == [
-        {'fixed': {'source_name': 'cage_code'}, 'fields': [
-            {'name': 'external_id', 'kind': 'text', 'help': 'The cage_code id.'}]}]
+    [item] = identity['external_references']['items']
+    assert item['fixed'] == {'source_name': 'cage_code'}
+    assert [(f['name'], f['kind']) for f in item['fields']] == [('external_id', 'text')]
     # the impact category is fixed by the rule, so only its category extension is asked
-    assert [f['path'] for f in steps['impact:impact-availability']['fields']] == [
+    assert [f['path'] for f in steps['impact:impact-availability']['fields'] if f['required']] == [
         'extensions.availability-ext.availability_impact']
+    # the PII rule fixes the type of information, so it is not asked
+    pii = [f['path'] for f in steps['impact:impact-confidentiality-pii']['fields']]
+    assert 'extensions.confidentiality-ext.information_type' not in pii
+    assert 'extensions.confidentiality-ext.loss_type' in pii and 'extensions.confidentiality-ext.record_count' in pii
     # published is a timestamp and defaults to the build time
     assert steps['report:report-1']['instances'][0]['published'] == TS
 
@@ -143,8 +192,11 @@ def test_open_vocabularies_are_suggested_not_enforced():
 
 def test_optional_rules_start_empty_behind_add_more():
     steps = {s['key']: s for s in plan(profile('basic_incident_schema'))['steps']}
-    other = steps['impact:impact-other']
-    assert other['optional'] is True and other['need'] == 0 and other['instances'] == []
+    for key in ('impact:impact-confidentiality-other', 'impact:impact-external', 'impact:impact-integrity',
+                'impact:impact-economic', 'impact:impact-physical', 'impact:impact-traceability', 'event:events',
+                'task:tasks'):
+        assert steps[key]['optional'] is True and steps[key]['need'] == 0 and steps[key]['instances'] == []
+    assert steps['impact:impact-confidentiality-pii']['need'] == 1
     assert steps['identity:impacted-entity']['need'] == 1
 
 
@@ -163,7 +215,7 @@ def test_first_matching_rule_wins_for_an_id_shared_by_rules():
     template = copy.deepcopy(profile('basic_incident_schema'))
     template['question_order'] = [{'id': 'report-contents', 'type': 'impact'}]
     steps = plan(template)['steps']
-    assert steps[0]['rule_name'] == 'confidentiality impact'
+    assert steps[0]['rule_name'] == 'PII confidentiality impact'
 
 
 def test_a_profile_without_question_order_cannot_be_built():
@@ -175,7 +227,7 @@ def test_a_profile_without_question_order_cannot_be_built():
 
 # --------------------------------------------------------------------------- generating
 
-@pytest.mark.parametrize('name', ['basic_incident_schema', 'basic_incident_schema_no_report', 'sighting'])
+@pytest.mark.parametrize('name', ['basic_incident_schema', 'sighting'])
 def test_default_answers_build_a_passing_submission(name):
     result = build_with_defaults(profile(name))
     assert result['problems'] == []
@@ -195,7 +247,7 @@ def test_links_follow_the_rules():
     ext = incident['extensions']['extension-definition--ef765651-680c-498d-9894-99799f2fa126']
     assert sorted(ext['impact_refs']) == sorted(o['id'] for o in by_type['impact'])
     assert sorted(report['object_refs']) == sorted(o['id'] for o in objects if o['type'] != 'report')
-    impact = next(o for o in by_type['impact'] if o['impact_category'] == 'availability')
+    impact = next(o for o in by_type['impact'] if o['impact_category'] == 'confidentiality')
     assert impact['extensions']['extension-definition--7cc33dd6-f6a1-489b-98ea-522d351d71b9'] == {'extension_type': 'new-sdo'}
     assert result['links'] == []  # every link had one possible target
 
@@ -237,10 +289,10 @@ def test_link_questions_have_defaults_and_answers_are_used():
 def test_bad_answers_are_reported():
     template = profile('basic_incident_schema')
     steps = plan(template)['steps']
-    answers = {'instances': fill(steps, {'impact:impact-availability': {
-        'extensions.availability-ext.availability_impact': 'lots'}})}
+    answers = {'instances': fill(steps, {'impact:impact-confidentiality-pii': {
+        'extensions.confidentiality-ext.record_count': 'lots'}})}
     result = generate(template, None, answers)
-    assert result['problems'] == ["availability impact #1: 'lots' is not a valid integer for availability impact."]
+    assert result['problems'] == ["PII confidentiality impact #1: 'lots' is not a valid integer for record count."]
 
 
 # --------------------------------------------------------------------------- who you are and markings
@@ -275,8 +327,11 @@ def test_an_upload_only_asks_for_what_is_missing():
     document = load(STIX / 'incident_ransom_no_report.json')
     steps = plan(template, document)['steps']
     need = {s['key']: s['need'] for s in steps}
-    assert need == {'incident:incident-1': 0, 'identity:impacted-entity': 0, 'impact:impact-confidentiality': 0,
-                    'impact:impact-availability': 0, 'impact:impact-other': 0, 'report:report-1': 1}
+    assert need == {'incident:incident-1': 0, 'identity:impacted-entity': 0, 'impact:impact-confidentiality-pii': 0,
+                    'impact:impact-confidentiality-other': 0, 'impact:impact-availability': 0,
+                    'impact:impact-external': 0, 'impact:impact-integrity': 0, 'impact:impact-economic': 0,
+                    'impact:impact-physical': 0, 'impact:impact-traceability': 0, 'event:events': 0,
+                    'task:tasks': 0, 'report:report-1': 1}
     assert steps[0]['existing'][0]['id'].startswith('incident--')
 
     result = build_with_defaults(template, document)
@@ -299,7 +354,10 @@ def test_an_uploaded_object_matching_no_rule_can_be_matched_to_one():
 
     answers = {'rule_choice': {identity['id']: 'CAGE Identity'}}
     steps = plan(template, document, answers)['steps']
-    assert [f['path'] for f in steps[0]['fields']] == ['external_references']
+    # every question of the rule, with the values the object already has; only the missing ones are needed
+    assert steps[0]['needed'] == ['external_references']
+    assert steps[0]['values']['name'] == identity['name']
+    assert 'external_references' in [f['path'] for f in steps[0]['fields']]
     assert next(s for s in steps if s['key'] == 'identity:impacted-entity')['need'] == 0
 
     answers['fixes'] = {identity['id']: {'external_references': [{'external_id': '0FAKE'}]}}
@@ -310,6 +368,12 @@ def test_an_uploaded_object_matching_no_rule_can_be_matched_to_one():
     assert any('modified timestamp' in n for n in change['notes'])
     after = next(o for o in result['document']['objects'] if o['id'] == identity['id'])
     assert after['external_references'] == [{'source_name': 'cage_code', 'external_id': '0FAKE'}]
+    assert after['name'] == identity['name']
+
+    # an answer it already had can be changed too
+    answers['fixes'][identity['id']]['name'] = 'Renamed Company'
+    after = next(o for o in generate(template, document, answers)['document']['objects'] if o['id'] == identity['id'])
+    assert after['name'] == 'Renamed Company'
 
 
 def test_errors_for_unlisted_rules_are_supplied_as_stix():
@@ -377,3 +441,144 @@ def test_generate_from_an_uploaded_submission(client):
 
     bad = client.post('/api/build/plan', json={'profile': 'basic_incident_schema', 'document': '{'}).get_json()
     assert bad['status'] == 'input_error'
+
+
+def test_a_time_fidelity_defaults_to_day_and_goes_only_with_its_time():
+    template = profile('basic_incident_schema')
+    steps = plan(template)['steps']
+    event = next(s for s in steps if s['key'] == 'event:events')
+    fields = {f['path']: f for f in event['fields']}
+    assert fields['start_time_fidelity']['kind'] == 'enum' and fields['start_time_fidelity']['default'] == 'day'
+    assert fields['start_time_fidelity']['pair'] == 'start_time'
+    answers = {'instances': fill(steps)}
+    answers['instances']['event:events'] = [
+        {'status': 'occurred', 'name': 'with a start time', 'start_time': '2026-12-01T00:00:00Z'},
+        {'status': 'occurred', 'name': 'no times', 'start_time_fidelity': 'hour'}]
+    result = generate(template, None, answers)
+    events = {o['name']: o for o in result['document']['objects'] if o['type'] == 'event'}
+    assert events['with a start time']['start_time_fidelity'] == 'day'
+    assert 'end_time_fidelity' not in events['with a start time']
+    assert not any(k.endswith('_fidelity') for k in events['no times'])
+    assert result['result']['status'] == 'pass'
+
+
+def test_a_scale_names_the_values_of_a_number():
+    template = profile('basic_incident_schema')
+    steps = {s['key']: s for s in plan(template)['steps']}
+    fields = {f['path']: f for f in steps['incident:incident-1']['fields']}
+    confidence = fields['confidence']
+    # a scale_name makes the number a choice of the scale's entries
+    assert (confidence['kind'], confidence['value_kind'], confidence['scale_name']) == ('scale', 'integer', 'Admiralty Credibility')
+    assert not confidence['required'] and 'minimum' not in confidence and 'default' not in confidence
+    assert [e['name'] for e in confidence['scale']] == [
+        'Improbable', 'Doubtful', 'Possibly True', 'Probably True', 'Confirmed']
+    assert confidence['scale'][4] == template['scale_mappings']['Admiralty Credibility'][4]
+    availability = {f['path']: f for f in steps['impact:impact-availability']['fields']}
+    scale = availability['extensions.availability-ext.availability_impact']['scale']
+    assert [scale[0]['name'], scale[0]['default_value']] == ['Not Specified', None]
+    assert scale[1]['name'] == 'No Impact'
+    assert 'scale' not in fields['name']
+
+
+def test_scale_problems_are_profile_warnings():
+    template = copy.deepcopy(profile('basic_incident_schema'))
+    template['question_order'][0]['subquestions'][0]['scale_name'] = 'Admiralty Credibility'  # on the name
+    template['scale_mappings']['Admiralty Credibility'][1]['min_value'] = 15
+    warnings = plan(template)['warnings']
+    assert "subquestion 'Incident Name' uses scale 'Admiralty Credibility', but name is not a number" in warnings[0]
+    assert warnings[1].startswith("Scale 'Admiralty Credibility': 'Doubtful' (15 to 39) overlaps 'Improbable'")
+
+
+def test_object_type_limits_cap_the_answers():
+    template = copy.deepcopy(profile('basic_incident_schema'))
+    template['object_limits']['impact']['max_count'] = 2
+    template['object_limits']['event']['max_count'] = 1
+    steps = plan(template)['steps']
+    by_key = {s['key']: s for s in steps}
+    assert (by_key['event:events']['type_max'], by_key['event:events']['type_existing']) == (1, 0)
+    assert by_key['impact:impact-external']['type_min'] == 1
+    answers = {'instances': fill(steps)}
+    impact = {'extensions.external-ext.impact_type': 'public-safety'}
+    answers['instances']['impact:impact-external'] = [impact, impact]  # 3 impacts where the type allows 2
+    answers['instances']['event:events'] = [{'status': 'occurred'}, {'status': 'ongoing'}]
+    result = generate(template, None, answers)
+    assert result['problems'] == [
+        'The profile allows at most 2 impact objects, so 1 answer for External Impact was not used.',
+        'The profile allows at most 1 event object, so 1 answer for Events was not used.']
+    types = [o['type'] for o in result['document']['objects']]
+    assert types.count('event') == 1 and types.count('impact') == 2
+
+
+def test_an_entry_is_answered_once_unless_multiple():
+    template = profile('basic_incident_schema')
+    steps = {s['key']: s for s in plan(template)['steps']}
+    assert steps['report:report-1']['max'] == 1  # "multiple": false
+    assert steps['impact:impact-availability']['max'] == 1
+    assert steps['event:events']['max'] is None  # "multiple": true
+    loose = copy.deepcopy(template)
+    for e in loose['question_order']:
+        e.pop('multiple', None)  # false by default
+    assert {s['max'] for s in plan(loose)['steps'] if s['kind'] == 'slot'} == {1}
+    # a rule needing more objects than a single answer gives is a warning
+    external = next(r for r in loose['object_limits']['impact']['id_map'] if r['name'] == 'external impact')
+    external['min_count'] = 2
+    loose['object_limits']['impact']['min_count'] = 3
+    assert any("is answered once (multiple is not true), but its rule 'external impact' needs 2" in w
+               for w in plan(loose)['warnings'])
+
+
+def test_a_scaled_answer_is_stored_as_its_number():
+    template = profile('basic_incident_schema')
+    steps = plan(template)['steps']
+    answers = {'instances': fill(steps)}
+    answers['instances']['incident:incident-1'][0]['confidence'] = 70  # "Probably True"
+    answers['instances']['impact:impact-availability'] = [
+        {'extensions.availability-ext.availability_impact': 90}]
+    result = generate(template, None, answers)
+    incident = next(o for o in result['document']['objects'] if o['type'] == 'incident')
+    impact = next(o for o in result['document']['objects'] if o.get('impact_category') == 'availability')
+    assert incident['confidence'] == 70
+    assert impact['extensions']['availability-ext']['availability_impact'] == 90
+
+
+def test_uploaded_objects_carry_their_answers_and_can_be_changed():
+    template = profile('basic_incident_schema')
+    document = load(STIX / 'incident_ransom_no_report.json')
+    steps = {s['key']: s for s in plan(template, document)['steps']}
+    incident = steps['incident:incident-1']['existing'][0]
+    assert incident['values']['name'] == 'Sample ransomware incident'
+    entity = steps['identity:impacted-entity']['existing'][0]
+    assert entity['values']['external_references'] == [{'external_id': '0FAKE'}]
+    availability = steps['impact:impact-availability']['existing'][0]
+    assert availability['values']['extensions.availability-ext.availability_impact'] == 70
+
+    answers = {'edits': {
+        incident['id']: {'name': 'Renamed incident', 'description': '',  # an optional answer cleared
+                         'confidence': 90},
+        entity['id']: {'external_references': [{'external_id': '0NEW1'}]},
+    }}
+    answers['instances'] = fill(plan(template, document, answers)['steps'])
+    result = generate(template, document, answers)
+    assert result['result']['status'] == 'pass'
+    objects = {o['id']: o for o in result['document']['objects']}
+    changed = objects[incident['id']]
+    assert changed['name'] == 'Renamed incident' and changed['confidence'] == 90
+    assert 'description' not in changed
+    assert changed['modified'] != next(o for o in document['objects'] if o['id'] == incident['id'])['modified']
+    refs = objects[entity['id']]['external_references']
+    assert [r['external_id'] for r in refs if 'external_id' in r] == ['0NEW1']
+    assert {c['id'] for c in result['changes'] if c['kind'] == 'modified'} == {incident['id'], entity['id']}
+    # the plan shows the changes, so going back to the step keeps them
+    again = {s['key']: s for s in plan(template, document, answers)['steps']}
+    assert again['incident:incident-1']['existing'][0]['values']['name'] == 'Renamed incident'
+
+
+def test_a_required_answer_of_an_uploaded_object_is_not_cleared():
+    template = profile('basic_incident_schema')
+    document = load(STIX / 'incident_ransom_no_report.json')
+    incident = plan(template, document)['steps'][0]['existing'][0]
+    answers = {'edits': {incident['id']: {'name': ''}}}
+    answers['instances'] = fill(plan(template, document, answers)['steps'])
+    result = generate(template, document, answers)
+    assert any('required, so it was not cleared' in p for p in result['problems'])
+    assert not any(c['kind'] == 'modified' for c in result['changes'])

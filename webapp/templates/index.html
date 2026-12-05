@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>STIX submission checker</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ asset('style.css') }}">
 </head>
 <body>
 <header>
@@ -111,11 +111,11 @@
   </div>
 </dialog>
 
-<script src="{{ url_for('static', filename='stix2viz/vis-network.min.js') }}"></script>
-<script src="{{ url_for('static', filename='stix2viz-define.js') }}"></script>
-<script src="{{ url_for('static', filename='stix2viz/stix2viz.js') }}"></script>
-<script src="{{ url_for('static', filename='diagram.js') }}"></script>
-<script src="{{ url_for('static', filename='app.js') }}"></script>
-<script src="{{ url_for('static', filename='builder.js') }}"></script>
+<script src="{{ asset('stix2viz/vis-network.min.js') }}"></script>
+<script src="{{ asset('stix2viz-define.js') }}"></script>
+<script src="{{ asset('stix2viz/stix2viz.js') }}"></script>
+<script src="{{ asset('diagram.js') }}"></script>
+<script src="{{ asset('app.js') }}"></script>
+<script src="{{ asset('builder.js') }}"></script>
 </body>
 </html>

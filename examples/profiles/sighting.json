@@ -132,27 +132,89 @@
   "question_order": [
     {
       "id": "attack",
-      "type": "attack-pattern"
+      "type": "attack-pattern",
+      "name": "Attack Pattern",
+      "multiple": true,
+      "subquestions": [
+        {
+          "property_path": "name",
+          "name": "Attack Pattern Name",
+          "details": "The technique that was seen, for example \"Spearphishing Link\". Use the ATT&CK name if there is one."
+        }
+      ]
     },
     {
       "id": "sco",
-      "type": "email-addr"
+      "type": "email-addr",
+      "name": "Email Address",
+      "multiple": true,
+      "subquestions": [
+        {
+          "property_path": "value",
+          "name": "Email Address",
+          "details": "An email address involved in the activity, for example the sender of a phishing email."
+        }
+      ]
     },
     {
       "id": "sco",
-      "type": "user-account"
+      "type": "user-account",
+      "name": "User Account",
+      "multiple": true,
+      "subquestions": [
+        {
+          "property_path": "user_id",
+          "name": "Account ID",
+          "details": "The account's identifier on its system, such as a username or account number."
+        }
+      ]
     },
     {
       "id": "observation",
-      "type": "observed-data"
+      "type": "observed-data",
+      "name": "Observation",
+      "multiple": true,
+      "subquestions": [
+        {
+          "property_path": "first_observed",
+          "name": "First Seen",
+          "details": "When the activity was first seen (UTC)."
+        },
+        {
+          "property_path": "last_observed",
+          "name": "Last Seen",
+          "details": "When the activity was last seen (UTC). Use the first-seen time if it was seen once."
+        },
+        {
+          "property_path": "number_observed",
+          "name": "Times Seen",
+          "details": "How many times the activity was seen in that period."
+        }
+      ]
     },
     {
       "id": "sighting",
-      "type": "sighting"
+      "type": "sighting",
+      "name": "Sighting",
+      "multiple": true
     },
     {
       "id": "report",
-      "type": "report"
+      "type": "report",
+      "name": "Report",
+      "multiple": false,
+      "subquestions": [
+        {
+          "property_path": "name",
+          "name": "Report Title",
+          "details": "A title for the report that holds these sightings."
+        },
+        {
+          "property_path": "published",
+          "name": "Publication Date",
+          "details": "When this report is published, as a UTC timestamp. It defaults to the time you started."
+        }
+      ]
     }
   ]
 }

@@ -98,67 +98,6 @@ def test_basic_incident_schema_observed_data_report():
     assert any(d['error_type'] == 'missing_type' and d['obj_type'] == 'impact' for d in errors_dicts), errors_dicts
 
 
-# Tests for basic_incident_schema_no_report.json
-
-def test_basic_incident_schema_no_report_incident_ransom_no_report():
-    """Test basic_incident_schema_no_report against incident_ransom_no_report.json - should be accepted."""
-    validator = _get_validator('basic_incident_schema_no_report.json')
-    document_path = STIX_DIR / 'incident_ransom_no_report.json'
-    
-    actual_valid, actual_errors = validate_stix_document(validator, document_path)
-    
-    assert actual_valid is True, (
-        f'Expected incident_ransom_no_report.json to be accepted by basic_incident_schema_no_report.json '
-        f'but got rejected. Errors: {actual_errors}'
-    )
-
-
-def test_basic_incident_schema_no_report_incident_ransom_report():
-    """Test basic_incident_schema_no_report against incident_ransom_report.json - should be rejected."""
-    validator = _get_validator('basic_incident_schema_no_report.json')
-    document_path = STIX_DIR / 'incident_ransom_report.json'
-    
-    actual_valid, actual_errors = validate_stix_document(validator, document_path)
-    
-    assert actual_valid is False, (
-        f'Expected incident_ransom_report.json to be rejected by basic_incident_schema_no_report.json '
-        f'but got accepted. Errors: {actual_errors}'
-    )
-    errors_dicts = [e.to_dict() for e in actual_errors]
-    assert any(d['error_type'] == 'forbidden_type' and d['obj_type'] == 'report' for d in errors_dicts), errors_dicts
-
-
-def test_basic_incident_schema_no_report_observed_data_report():
-    """Test basic_incident_schema_no_report against observed_data_report.json - should be rejected."""
-    validator = _get_validator('basic_incident_schema_no_report.json')
-    document_path = STIX_DIR / 'observed_data_report.json'
-    
-    actual_valid, actual_errors = validate_stix_document(validator, document_path)
-    
-    assert actual_valid is False, (
-        f'Expected observed_data_report.json to be rejected by basic_incident_schema_no_report.json '
-        f'but it was accepted.'
-    )
-    errors_dicts = [e.to_dict() for e in actual_errors]
-    assert any(d['error_type'] == 'forbidden_type' and d['obj_type'] == 'report' for d in errors_dicts), errors_dicts
-    assert any(d['error_type'] == 'missing_type' and d['obj_type'] == 'incident' for d in errors_dicts), errors_dicts
-
-def test_basic_incident_schema_no_report_observed_data_report_messages():
-    """Test basic_incident_schema_no_report against observed_data_report.json - exact error messages."""
-    validator = _get_validator('basic_incident_schema_no_report.json')
-    document_path = STIX_DIR / 'observed_data_report.json'
-    
-    actual_valid, actual_errors = validate_stix_document(validator, document_path)
-    expected_errors = [
-        "Object type 'report' has more instances than allowed by max_count (1 > 0).",
-        "Missing required object type 'incident' with at least 1 instance(s); found 0.",
-        "Missing required object type 'identity' with at least 1 instance(s); found 0.",
-        "Missing required object type 'impact' with at least 2 instance(s); found 0."
-    ]
-    actual_errors = ProfileValidationError.to_string_list(actual_errors)
-    
-    assert(actual_errors == expected_errors), ("Errors did not match expected for test sighting vs report")
-
 def test_sightings_vs_sighting():
     """Test sighting schema against observed_data_report.json - should be accepted."""
     validator = _get_validator('sighting.json')

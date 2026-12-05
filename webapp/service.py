@@ -186,7 +186,7 @@ def build(profile_in: Any, document_in: Any, answers: Any, options: Optional[Dic
     ctx = builder.Context(validator, profile, document, answers if isinstance(answers, dict) else {},
                           str(extension_dir) if extension_dir.is_dir() else None, seed, timestamp)
     out: Dict[str, Any] = {'status': 'ok', 'seed': ctx.seed, 'timestamp': ctx.timestamp,
-                           'warnings': builder.question_order_problems(validator, profile)}
+                           'warnings': builder.question_order_problems(validator, profile, ctx.extension_dir)}
     if not generate:
         out['steps'] = builder.plan_steps(ctx)
         return out

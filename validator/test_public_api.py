@@ -210,3 +210,60 @@ def test_final_pass_links_errors():
                 for j in e.details['related_errors']:
                     assert j != i and i in errors[j].details['related_errors']
                     assert set(e.details['related_ids']) & set(errors[j].details['related_ids'])
+
+
+def test_property_rule_keys_can_be_dotted_paths():
+    validator, _ = case('P1_enum', 'accept.json')
+    rule = {"rule_type": "enum", "values": ["pii"]}
+    key = 'extensions.confidentiality-ext.information_type'
+    impact = {"impact_category": "confidentiality",
+              "extensions": {"confidentiality-ext": {"information_type": "pii", "loss_type": "confirmed-loss"}}}
+    assert validator.property_rule_holds(impact, key, rule)
+    other = json.loads(json.dumps(impact))
+    other['extensions']['confidentiality-ext']['information_type'] = 'financial'
+    assert not validator.property_rule_holds(other, key, rule)
+    assert not validator.property_rule_holds({"extensions": {}}, key, rule)
+    assert not validator.property_rule_holds({"extensions": {"confidentiality-ext": "pii"}}, key, rule)
+    # a property whose own name has a dot is matched under that name first
+    assert validator.property_rule_holds({key: "pii"}, key, rule)
+
+
+def test_incident_report_requires_a_pii_confidentiality_impact():
+    validator = STIXTemplateValidator(load_json(SCHEMA_PATH), load_json(PROFILES_DIR / 'basic_incident_schema.json'),
+                                      extension_dir=ROOT_DIR / 'extensions')
+    doc = load_json(ROOT_DIR / 'examples' / 'stix' / 'incident_ransom_report.json')
+    assert validator.validate_stix_document(doc) == []
+    pii = next(o for o in doc['objects'] if o.get('impact_category') == 'confidentiality')
+    pii['extensions']['confidentiality-ext']['information_type'] = 'financial'
+    errors = [e.to_dict() for e in validator.validate_stix_document(doc)]
+    assert any(e['error_type'] == 'no_match' and e['rule_name'] == 'PII confidentiality impact' for e in errors), errors
+
+
+def test_a_scale_name_must_be_defined_in_scale_mappings():
+    import copy
+    import pytest
+    from jsonschema import ValidationError
+    template = load_json(PROFILES_DIR / 'basic_incident_schema.json')
+    STIXTemplateValidator(load_json(SCHEMA_PATH), template)  # every scale it uses is defined
+
+    missing = copy.deepcopy(template)
+    del missing['scale_mappings']['Admiralty Credibility']
+    with pytest.raises(ValidationError) as err:
+        STIXTemplateValidator(load_json(SCHEMA_PATH), missing)
+    assert ("question_order entry 1 (incident 'incident-1'): subquestion 'Confidence' uses scale "
+            "'Admiralty Credibility', which scale_mappings does not define.") in str(err.value)
+
+    backwards = copy.deepcopy(template)
+    backwards['scale_mappings']['Admiralty Credibility'][0].update(default_value=25)
+    partial = copy.deepcopy(template)
+    partial['scale_mappings']['US-CERT functional impact'][0].update(max_value=5)  # "Not Specified" with a max
+    incomplete = copy.deepcopy(template)
+    del incomplete['scale_mappings']['US-CERT functional impact'][1]['max_value']
+    for broken, text in ((backwards, "Scale 'Admiralty Credibility' entry 1 ('Improbable') must have min_value <= "
+                                     "default_value <= max_value; it has 0, 25 and 19."),
+                         (partial, "Scale 'US-CERT functional impact' entry 1 ('Not Specified') must have all of "
+                                   "min_value, default_value and max_value null"),
+                         (incomplete, "Scale 'US-CERT functional impact' entry 2 ('No Impact') is missing max_value.")):
+        with pytest.raises(ValidationError) as err:
+            STIXTemplateValidator(load_json(SCHEMA_PATH), broken)
+        assert text in str(err.value)

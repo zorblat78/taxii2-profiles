@@ -5,13 +5,15 @@ first rule of that type whose ``ids`` holds the id, the same first-match-wins or
 uses) and becomes a *slot*: a step of the wizard that produces objects meant to match that rule.
 The builder works in three stages, all stateless (the browser resends every answer):
 
-1. Plan (:func:`plan`). The slots in order, with the fields to ask for each object. Fields are only
-   what STIX requires (stixschema) or what the rule requires (property rules and required
-   extensions). Slots start with ``min_count`` objects, less any that an uploaded submission
+1. Plan (:func:`plan`). The slots in order, with the fields to ask for each object. Required fields
+   are what STIX requires (stixschema) or what the rule requires (property rules and required
+   extensions). Properties the entry's subquestions name that neither requires are optional fields:
+   unanswered, they are left out of the object. Slots start with ``min_count`` objects, less any that an uploaded submission
    already has; rules with ``min_count`` 0 start empty and are reached through "add more". When the
    profile requires ``created_by_ref`` or ``object_marking_refs``, "who are you" and the marking are
    asked first. Uploaded objects that match no rule of their type get a "which rule is this meant
-   to match?" step. Rules that are not listed are never asked: the wizard ends when the listed
+   to match?" step, and uploaded objects that already answer a slot are listed in it with their
+   values, so the person can change them (only the changed answers are written back). Rules that are not listed are never asked: the wizard ends when the listed
    questions are answered.
 2. Generate (:func:`generate`). Each answered object becomes STIX, with ids that stay the same for
    the same answers (UUIDv4-form ids derived from a seed the browser keeps, and the deterministic
@@ -66,7 +68,7 @@ def resolve_entry(validator, entry: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
-def question_order_problems(validator, template: Dict[str, Any]) -> List[str]:
+def question_order_problems(validator, template: Dict[str, Any], extension_dir: Optional[str] = None) -> List[str]:
     """Warnings about a profile's question_order, shown with the profile. They do not stop the
     profile from being used to check submissions."""
     problems: List[str] = []
@@ -77,10 +79,94 @@ def question_order_problems(validator, template: Dict[str, Any]) -> List[str]:
             problems.append(f"question_order entry {n} ({key[1]} '{key[0]}') is listed twice; it is asked once.")
             continue
         seen.add(key)
-        if resolve_entry(validator, entry) is None:
+        rule = resolve_entry(validator, entry)
+        if rule is None:
             problems.append(f"question_order entry {n} ({entry.get('type')} '{entry.get('id')}') names no id_map rule; "
                             "it is skipped.")
+            continue
+        if not entry.get('multiple', False) and rule.get('min_count', 1) > 1:
+            problems.append(f"question_order entry {n} ({key[1]} '{key[0]}') is answered once (multiple is not true), "
+                            f"but its rule '{rule.get('name', '<unnamed>')}' needs {rule.get('min_count')} objects; "
+                            "the rest must be supplied as STIX.")
+        fields = asked(fields_for(validator, entry['type'], rule, extension_dir, entry))
+        paths = question_paths(fields)
+        kinds = {f['path']: f['kind'] for f in fields}
+        for sub in entry.get('subquestions') or []:
+            if sub.get('property_path') not in paths:
+                problems.append(f"question_order entry {n} ({key[1]} '{key[0]}'): subquestion '{sub.get('name')}' is for "
+                                f"{sub.get('property_path')}, which the wizard does not ask; it is not shown.")
+            elif sub.get('scale_name') and kinds.get(sub['property_path']) not in ('integer', 'number'):
+                problems.append(f"question_order entry {n} ({key[1]} '{key[0]}'): subquestion '{sub.get('name')}' uses "
+                                f"scale '{sub['scale_name']}', but {sub['property_path']} is not a number; the scale is not "
+                                "offered.")
+    for name, entries in (template.get('scale_mappings') or {}).items():
+        ranges: List[Tuple[float, float, str]] = []
+        for e in entries or []:
+            if not isinstance(e, dict) or not all(k in e for k in ('min_value', 'max_value', 'name')):
+                continue  # the validator reports incomplete entries
+            if e['min_value'] is None or e['max_value'] is None:
+                continue  # "Not Specified": no range
+            for low, high, other in ranges:
+                if e['min_value'] <= high and low <= e['max_value']:
+                    problems.append(f"Scale '{name}': '{e['name']}' ({e['min_value']} to {e['max_value']}) overlaps "
+                                    f"'{other}' ({low} to {high}); a value in both is shown as '{other}'.")
+            ranges.append((e['min_value'], e['max_value'], e['name']))
     return problems
+
+
+def question_paths(fields: List[Dict[str, Any]]) -> List[str]:
+    """The property paths a subquestion can name: each asked field, and for a list of objects
+    (such as external_references) each value asked inside it, as <path>.<name>."""
+    paths = []
+    for f in fields:
+        paths.append(f['path'])
+        for item in f.get('items', []) or []:
+            paths.extend(f"{f['path']}.{sub['name']}" for sub in item.get('fields', []))
+    return paths
+
+
+def apply_questions(fields: List[Dict[str, Any]], entry: Optional[Dict[str, Any]],
+                    scales: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Give fields the names and details of the entry's subquestions, and ask those first, in the
+    order the subquestions list them. The STIX description stays available as stix_help. A
+    subquestion's scale_name turns a numeric field into a choice of that scale's entries
+    (stixschema.scaled_field)."""
+    subs = {s.get('property_path'): s for s in (entry or {}).get('subquestions') or [] if isinstance(s, dict)}
+    if not subs:
+        return fields
+    out = []
+    for f in fields:
+        f = dict(f)
+        sub = subs.get(f['path'])
+        if sub:
+            f['stix_help'] = f.get('help', '')
+            f['label'] = sub.get('name') or f['label']
+            f['help'] = sub.get('details', '')
+            f = stixschema.scaled_field(f, sub, scales)
+        if f.get('items'):
+            items = []
+            for item in f['items']:
+                item = dict(item, fields=[dict(x) for x in item.get('fields', [])])
+                for x in item['fields']:
+                    sx = subs.get(f"{f['path']}.{x['name']}")
+                    if sx:
+                        x['label'] = sx.get('name')
+                        x['help'] = sx.get('details', '')
+                items.append(item)
+            f['items'] = items
+            inner = [x for item in items for x in item['fields']]
+            if not sub and len(inner) == 1 and inner[0].get('label'):
+                # one value asked inside the list (a CAGE code): its question names the whole field
+                f['label'], f['help'] = inner[0]['label'], inner[0].get('help', '')
+                inner[0]['inline'] = True
+        out.append(f)
+    order = list(subs)
+
+    def rank(f):
+        own = [order.index(p) for p in [f['path']] + [f"{f['path']}.{x['name']}" for i in f.get('items', []) or []
+                                                        for x in i.get('fields', [])] if p in subs]
+        return min(own) if own else len(order)
+    return sorted(out, key=rank)
 
 
 # ----------------------------------------------------------------------------- small helpers
@@ -93,6 +179,47 @@ def _set_path(obj: Dict[str, Any], path: str, value: Any) -> None:
             current[part] = {}
         current = current[part]
     current[parts[-1]] = value
+
+
+def _del_path(obj: Dict[str, Any], path: str) -> None:
+    """Remove a property, and the dictionaries it leaves empty (an extension stays while it holds
+    anything)."""
+    parts = path.split('.')
+    chain = [obj]
+    for part in parts[:-1]:
+        nxt = chain[-1].get(part)
+        if not isinstance(nxt, dict):
+            return
+        chain.append(nxt)
+    chain[-1].pop(parts[-1], None)
+    for depth in range(len(parts) - 1, 1, -1):  # never remove 'extensions' itself, nor a top-level dict
+        if not chain[depth]:
+            chain[depth - 1].pop(parts[depth - 1], None)
+
+
+def _matching_element(elements: List[Any], fixed: Dict[str, Any], used: set) -> Optional[int]:
+    for n, e in enumerate(elements):
+        if n not in used and isinstance(e, dict) and all(e.get(k) == x for k, x in fixed.items()):
+            return n
+    return None
+
+
+def _view_value(field: Dict[str, Any], obj: Dict[str, Any]) -> Any:
+    """An uploaded object's value for a field, in the shape the wizard's input uses."""
+    raw = get_path(obj, field['path'])
+    if field['kind'] != 'objects':
+        return copy.deepcopy(raw)
+    elements = raw if isinstance(raw, list) else []
+    out, used = [], set()
+    for item in field.get('items', []):
+        n = _matching_element(elements, item.get('fixed', {}), used)
+        if n is None:
+            out.append({})
+            continue
+        used.add(n)
+        out.append({sub['name']: elements[n].get(sub['name']) for sub in item.get('fields', [])
+                    if not _empty(elements[n].get(sub['name']))})
+    return out
 
 
 def _timestamp(value: Any) -> str:
@@ -140,6 +267,7 @@ class Slot:
         self.rule_id = rule_id
         self.role = role
         self.listed = listed
+        self.entry: Dict[str, Any] = {}  # the question_order entry: name and subquestions
         self.existing: List[str] = []
 
     @property
@@ -154,18 +282,29 @@ class Slot:
 
     @property
     def max_count(self) -> Optional[int]:
+        """How many objects the step may hold: the rule's max_count, and only one unless the
+        question_order entry says ``"multiple": true`` (an entry is answered once by default)."""
         if self.role == 'author':
             return 1
-        return self.rule.get('max_count') if self.rule else None
+        limit = self.rule.get('max_count') if self.rule else None
+        if self.entry and not self.entry.get('multiple', False):
+            limit = 1 if limit is None else min(limit, 1)
+        return limit
 
     @property
     def need(self) -> int:
-        return max(0, self.min_count - len(self.existing))
+        need = max(0, self.min_count - len(self.existing))
+        if self.max_count is not None:
+            need = min(need, max(0, self.max_count - len(self.existing)))
+        return need
 
 
-def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extension_dir: Optional[str]) -> List[Dict[str, Any]]:
+def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extension_dir: Optional[str],
+               entry: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Every field of an object for a rule, references included (kind ref/refs: the linker fills
-    those). Later entries for the same path replace earlier ones."""
+    those). Later entries for the same path replace earlier ones. Properties that neither STIX nor
+    the rule requires but that a subquestion of the question_order entry names are added as
+    optional fields (required False): left unanswered, they are left out of the object."""
     fields: Dict[str, Dict[str, Any]] = {}
 
     def put(field: Dict[str, Any]) -> None:
@@ -180,8 +319,9 @@ def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extensi
             put(dict(f, source='extension'))
 
     for key, prule in (rule.get('property_rules') or {}).items():
-        base = fields.get(key) or stixschema.property_schema(obj_type, key, extension_dir)
-        f = dict(base, path=key, name=key, source='profile')
+        base = (fields.get(key) or ('.' in key and stixschema.path_field(obj_type, key, extension_dir))
+                or stixschema.property_schema(obj_type, key, extension_dir))
+        f = dict(base, path=key, name=key.split('.')[-1], source='profile')
         rt = prule.get('rule_type')
         if rt == 'enum':
             values = list(prule.get('values', []))
@@ -224,14 +364,39 @@ def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extensi
                     g = dict(f, source='extension')
                     if 'fixed' not in cat:
                         g['when'] = {'path': 'impact_category', 'value': value}
-                    put(g)
+                    if fields.get(g['path'], {}).get('source') != 'profile':  # the rule's own value wins
+                        put(g)
+
+    # optional properties the profile asks about
+    category = (fields.get('impact_category') or {})
+    for sub in (entry or {}).get('subquestions') or []:
+        path = sub.get('property_path') if isinstance(sub, dict) else None
+        if not isinstance(path, str) or path in fields or any(path.startswith(p + '.') for p in fields):
+            continue
+        f = stixschema.path_field(obj_type, path, extension_dir)
+        if f is None:
+            continue
+        f = dict(f, source='question', optional=True)
+        parts = path.split('.')
+        if (obj_type == 'impact' and len(parts) == 3 and parts[1].endswith('-ext')
+                and not parts[1].startswith('extension-definition--') and 'fixed' not in category):
+            f['when'] = {'path': 'impact_category', 'value': parts[1][:-len('-ext')]}
+        f.pop('fixed', None)
+        put(f)
 
     out = []
     for f in fields.values():
         f = dict(f)
         f['label'] = f.get('label') or f['name'].replace('_', ' ')
-        f['required'] = True
-        if 'default' not in f:
+        f['required'] = not f.pop('optional', False)
+        if not f['required']:
+            f.pop('default', None)
+            if f['name'].endswith('_fidelity') and f['kind'] == 'enum' and 'day' in f.get('options', []):
+                # the precision of a timestamp: day unless the person says otherwise. It is only
+                # written when its timestamp is (see _apply_fields).
+                f['default'] = 'day'
+                f['pair'] = f['path'][:-len('_fidelity')]
+        elif 'default' not in f:
             if 'fixed' in f:
                 f['default'] = f['fixed']
             elif f['kind'] == 'boolean':
@@ -305,7 +470,9 @@ class Context:
             if key in seen:
                 continue
             seen.add(key)
-            slots.append(Slot(key, entry['type'], rule, entry['id']))
+            slot = Slot(key, entry['type'], rule, entry['id'])
+            slot.entry = entry
+            slots.append(slot)
 
         if self.author_required:
             author = None
@@ -360,7 +527,7 @@ def _values_with_defaults(fields: List[Dict[str, Any]], values: Dict[str, Any], 
     out = {}
     for f in asked(fields):
         v = values.get(f['path'])
-        if _empty(v):
+        if _empty(v) and (f.get('required', True) or 'pair' in f):
             if f['kind'] == 'timestamp':
                 v = ctx.timestamp
             elif 'default' in f:
@@ -374,7 +541,7 @@ def _values_with_defaults(fields: List[Dict[str, Any]], values: Dict[str, Any], 
 
 def _field_view(f: Dict[str, Any]) -> Dict[str, Any]:
     keys = ('path', 'name', 'label', 'kind', 'options', 'suggestions', 'locked', 'allow_other', 'items',
-            'minimum', 'maximum', 'help', 'required', 'default', 'when')
+            'minimum', 'maximum', 'help', 'stix_help', 'required', 'default', 'when', 'pair', 'scale', 'value_kind', 'scale_name')
     return {k: f[k] for k in keys if k in f}
 
 
@@ -390,20 +557,28 @@ def plan_steps(ctx: Context) -> List[Dict[str, Any]]:
     index = {o.get('id'): o for o in ctx.objects}
 
     for slot in ctx.slots:
-        fields = fields_for(v, slot.obj_type, slot.rule, ctx.extension_dir)
+        fields = apply_questions(fields_for(v, slot.obj_type, slot.rule, ctx.extension_dir, slot.entry), slot.entry,
+                                 ctx.template.get('scale_mappings'))
         instances = [_values_with_defaults(fields, values, ctx) for values in _instances(ctx, slot)]
         if slot.role == 'author':
             title = 'Who are you?'
             help_text = ("Everything you answer is attributed to this identity (created_by_ref). "
                          + _rule_help(slot)).strip()
         else:
-            title = slot.rule_name or slot.obj_type
+            title = slot.entry.get('name') or slot.rule_name or slot.obj_type
             help_text = _rule_help(slot)
         steps.append({
             'key': slot.key, 'kind': 'slot', 'role': slot.role, 'type': slot.obj_type, 'title': title,
+            'name': slot.entry.get('name') or slot.rule_name or slot.obj_type,
             'rule_name': slot.rule_name, 'help': help_text,
             'min': slot.min_count, 'max': slot.max_count, 'need': slot.need, 'optional': slot.min_count == 0,
-            'existing': [{'id': i, 'label': _label(index[i])} for i in slot.existing if i in index],
+            # uploaded objects for this rule, with their answers so the person can open and change them
+            'existing': [{'id': i, 'label': _label(index[i]), 'values': _existing_values(ctx, fields, index[i])}
+                         for i in slot.existing if i in index],
+            # the type's own limits (object_limits), shared by every step of this type
+            'type_min': (v.object_limits.get(slot.obj_type) or {}).get('min_count', 0) or 0,
+            'type_max': (v.object_limits.get(slot.obj_type) or {}).get('max_count'),
+            'type_existing': sum(1 for o in ctx.objects if o.get('type') == slot.obj_type),
             'fields': [_field_view(f) for f in asked(fields)],
             'instances': instances,
             'attribution': ctx.author_required and slot.role != 'author' and not stixschema.is_sco(slot.obj_type),
@@ -419,6 +594,70 @@ def plan_steps(ctx: Context) -> List[Dict[str, Any]]:
         at += 1
     steps[at:at] = _unmatched_steps(ctx)
     return steps
+
+
+def _edits(ctx: Context, stix_id: str) -> Dict[str, Any]:
+    edits = (ctx.answers.get('edits') or {}).get(stix_id)
+    return edits if isinstance(edits, dict) else {}
+
+
+def _existing_values(ctx: Context, fields: List[Dict[str, Any]], obj: Dict[str, Any]) -> Dict[str, Any]:
+    """An uploaded object's current answers to the step's questions, with the person's changes."""
+    values = {}
+    for f in asked(fields):
+        value = _view_value(f, obj)
+        if not _empty(value) or (f['kind'] == 'objects'):
+            values[f['path']] = value
+    values.update(_edits(ctx, obj.get('id')))
+    return values
+
+
+def _apply_edits(obj: Dict[str, Any], fields: List[Dict[str, Any]], edits: Dict[str, Any], ctx: Context,
+                 problems: List[str]) -> None:
+    """Change an uploaded object: only the properties the person changed. A cleared optional answer
+    removes the property; a required one keeps its value."""
+    where = _label(obj)
+    for f in asked(fields):
+        if f['path'] not in edits:
+            continue
+        when = f.get('when')
+        if when and edits.get(when['path'], get_path(obj, when['path'])) != when['value']:
+            continue
+        value = edits[f['path']]
+        if f['kind'] == 'objects':
+            raw = get_path(obj, f['path'])
+            elements = copy.deepcopy(raw) if isinstance(raw, list) else []
+            used: set = set()
+            answers = value if isinstance(value, list) else []
+            for i, item in enumerate(f.get('items', [])):
+                given = answers[i] if i < len(answers) and isinstance(answers[i], dict) else {}
+                n = _matching_element(elements, item.get('fixed', {}), used)
+                if n is None:
+                    if not any(not _empty(given.get(sub['name'])) for sub in item.get('fields', [])):
+                        continue
+                    elements.append(dict(item.get('fixed', {})))
+                    n = len(elements) - 1
+                used.add(n)
+                for sub in item.get('fields', []):
+                    if _empty(given.get(sub['name'])):
+                        elements[n].pop(sub['name'], None)
+                    else:
+                        elements[n][sub['name']] = str(given[sub['name']]).strip()
+            if elements:
+                _set_path(obj, f['path'], elements)
+            elif f.get('required', True):
+                problems.append(f"{where}: {f['label']} is required, so it was not cleared.")
+            else:
+                _del_path(obj, f['path'])
+            continue
+        converted = _convert(f, value, problems, where) if not _empty(value) else None
+        if converted is not None:
+            _set_path(obj, f['path'], converted)
+        elif _empty(value):
+            if f.get('required', True) and 'pair' not in f:
+                problems.append(f"{where}: {f['label']} is required, so it was not cleared.")
+            else:
+                _del_path(obj, f['path'])
 
 
 def _marking_step(ctx: Context) -> Dict[str, Any]:
@@ -456,17 +695,25 @@ def _unmatched_steps(ctx: Context) -> List[Dict[str, Any]]:
                 'fields': [], 'values': {},
             }
             if chosen:
-                fields = fields_for(v, obj_type, chosen, ctx.extension_dir)
+                entry = next((e for e in ctx.template.get('question_order') or []
+                              if isinstance(e, dict) and resolve_entry(v, e) is chosen), None)
+                fields = apply_questions(fields_for(v, obj_type, chosen, ctx.extension_dir, entry), entry,
+                                         ctx.template.get('scale_mappings'))
                 failures = v.id_rule_failures(obj, chosen)
                 wanted = set(failures['failed_properties'])
-                ask = [f for f in asked(fields)
-                       if f['path'] in wanted or _empty(get_path(obj, f['path']))
-                       or any(f['path'].startswith(f'extensions.{e}.') for e in failures['missing_extensions'])]
-                current = {f['path']: get_path(obj, f['path']) for f in ask}
+                ask = asked(fields)
+                # what the object is missing; every other question shows the value it already has
+                needed = [f for f in ask
+                          if f['path'] in wanted or (f['required'] and _empty(get_path(obj, f['path'])))
+                          or any(f['path'].startswith(f'extensions.{e}.') for e in failures['missing_extensions'])]
+                current = {f['path']: _view_value(f, obj) for f in ask}
                 given = fixes.get(stix_id) if isinstance(fixes.get(stix_id), dict) else {}
-                current.update({k: val for k, val in given.items() if not _empty(val)})
+                current.update({k: val for k, val in given.items() if k in current})
+                values = _values_with_defaults(needed, current, ctx)
+                current.update(values)
                 step['fields'] = [_field_view(f) for f in ask]
-                step['values'] = _values_with_defaults(ask, current, ctx)
+                step['needed'] = [f['path'] for f in needed]
+                step['values'] = current
             steps.append(step)
     return steps
 
@@ -477,6 +724,9 @@ def _convert(field: Dict[str, Any], value: Any, problems: List[str], where: str)
     kind = field['kind']
     if _empty(value):
         return None
+    if kind == 'scale':  # the chosen entry's default_value, a number
+        kind = field.get('value_kind', 'number')
+        field = dict(field, kind=kind)
     try:
         if kind == 'integer':
             return int(value)
@@ -523,7 +773,15 @@ def _apply_fields(obj: Dict[str, Any], fields: List[Dict[str, Any]], values: Dic
             value = f['fixed']
         else:
             value = values.get(f['path'])
-            if _empty(value) and f['kind'] == 'timestamp':
+            if 'pair' in f:
+                # a fidelity goes with its timestamp, and only with it
+                if _empty(values.get(f['pair'])) and _empty(get_path(obj, f['pair'])):
+                    continue
+                if _empty(value):
+                    value = f['default']
+            elif not f.get('required', True):
+                pass  # an optional question left unanswered leaves the property out
+            elif _empty(value) and f['kind'] == 'timestamp':
                 value = ctx.timestamp
             elif _empty(value) and 'default' in f:
                 value = f['default']
@@ -798,9 +1056,15 @@ def generate(ctx: Context) -> Dict[str, Any]:
             obj = next(o for o in objects if o.get('id') == step['id'])
             rule = next(r for r in v.object_property_map.get(step['type'], []) if r.get('name') == step['value'])
             fields = fields_for(v, step['type'], rule, ctx.extension_dir)
-            ask_paths = {f['path'] for f in step['fields']}
-            apply = [f for f in fields if f['path'] in ask_paths or ('fixed' in f and _empty(get_path(obj, f['path'])))]
+            needed = set(step['needed'])
+            # answers the person changed, compared with the object as uploaded
+            changed = {f['path']: step['values'].get(f['path']) for f in asked(fields)
+                       if f['path'] not in needed and f['path'] in step['values']
+                       and step['values'][f['path']] != _view_value(f, obj)
+                       and not (_empty(step['values'][f['path']]) and _empty(_view_value(f, obj)))}
+            apply = [f for f in fields if f['path'] in needed or ('fixed' in f and _empty(get_path(obj, f['path'])))]
             _apply_fields(obj, apply, step['values'], ctx, problems, _label(obj))
+            _apply_edits(obj, fields, changed, ctx, problems)
             fields_by_id[obj['id']] = fields
 
     # marking
@@ -817,12 +1081,31 @@ def generate(ctx: Context) -> Dict[str, Any]:
     author_id: Optional[str] = None
     slot_by_key = {s.key: s for s in ctx.slots}
     values_of: Dict[str, Dict[str, Any]] = {}
+    room: Dict[str, Optional[int]] = {}  # how many more objects of each type object_limits allows
     for step in steps:
         if step['kind'] != 'slot':
             continue
         slot = slot_by_key[step['key']]
-        fields = fields_for(v, slot.obj_type, slot.rule, ctx.extension_dir)
-        for i, values in enumerate(step['instances']):
+        fields = fields_for(v, slot.obj_type, slot.rule, ctx.extension_dir, slot.entry)
+        if slot.obj_type not in room:
+            room[slot.obj_type] = None if step['type_max'] is None else max(0, step['type_max'] - step['type_existing'])
+        # changes the person made to uploaded objects of this step
+        for existing in step['existing']:
+            edits = _edits(ctx, existing['id'])
+            if edits:
+                obj = next(o for o in objects if o.get('id') == existing['id'])
+                _apply_edits(obj, fields, edits, ctx, problems)
+                fields_by_id.setdefault(obj['id'], fields)
+        instances = step['instances']
+        if room[slot.obj_type] is not None:
+            if len(instances) > room[slot.obj_type]:
+                problems.append(f"The profile allows at most {step['type_max']} {slot.obj_type} object"
+                                f"{'' if step['type_max'] == 1 else 's'}, so {len(instances) - room[slot.obj_type]} "
+                                f"answer{'' if len(instances) - room[slot.obj_type] == 1 else 's'} for "
+                                f"{step['name']} {'was' if len(instances) - room[slot.obj_type] == 1 else 'were'} not used.")
+                instances = instances[:room[slot.obj_type]]
+            room[slot.obj_type] -= len(instances)
+        for i, values in enumerate(instances):
             obj = _new_object(ctx, slot, i, fields, values, problems)
             if slot.role == 'author' and author_id is None:
                 author_id = obj['id']

@@ -119,8 +119,8 @@ def test_missing_type_lists_what_to_add():
                               load_json(service.REPO_ROOT / 'examples/stix/observed_data_report.json'))
     impact = next(e for e in result['errors'] if e['error_type'] == 'missing_type' and e['obj_type'] == 'impact')
     g = impact['guidance']
-    assert 'Add 2 more' in g['headline']
-    assert any('confidentiality impact' in l for l in g['lines'])
+    assert 'Add 1 more' in g['headline']
+    assert any('PII confidentiality impact' in l for l in g['lines'])
 
 
 def test_unresolved_reference_suggests_including_object_or_removing_reference():

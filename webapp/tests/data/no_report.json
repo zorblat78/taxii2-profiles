@@ -160,23 +160,76 @@
   "question_order": [
     {
       "id": "incident-1",
-      "type": "incident"
+      "type": "incident",
+      "name": "Incident",
+      "subquestions": [
+        {
+          "property_path": "name",
+          "name": "Incident Name",
+          "details": "A short name for the incident that others will recognize, for example \"Ransomware at headquarters\"."
+        },
+        {
+          "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.determination",
+          "name": "Determination",
+          "details": "How certain it is that this incident happened: confirmed, suspected, blocked, a failed attempt, or a false positive."
+        },
+        {
+          "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.investigation_status",
+          "name": "Investigation Status",
+          "details": "Where the investigation stands now. Pick one of the suggestions (new, open, closed) or type your own."
+        }
+      ]
     },
     {
       "id": "impacted-entity",
-      "type": "identity"
+      "type": "identity",
+      "name": "Impacted Organization",
+      "subquestions": [
+        {
+          "property_path": "name",
+          "name": "Organization Name",
+          "details": "The name of the organization that this incident impacted."
+        },
+        {
+          "property_path": "external_references.external_id",
+          "name": "CAGE Code",
+          "details": "The impacted organization's Commercial and Government Entity (CAGE) code: five letters and digits, for example \"1ABC2\"."
+        }
+      ]
     },
     {
       "id": "impact-confidentiality",
-      "type": "impact"
+      "type": "impact",
+      "name": "Confidentiality Impact",
+      "subquestions": [
+        {
+          "property_path": "extensions.confidentiality-ext.information_type",
+          "name": "Type of Information",
+          "details": "What kind of information was exposed or stolen, for example personal information (pii), credentials, or proprietary data."
+        },
+        {
+          "property_path": "extensions.confidentiality-ext.loss_type",
+          "name": "Loss Type",
+          "details": "How sure you are that the information was lost: confirmed, suspected, exploited, contained, none, or unknown."
+        }
+      ]
     },
     {
       "id": "impact-availability",
-      "type": "impact"
+      "type": "impact",
+      "name": "Availability Impact",
+      "subquestions": [
+        {
+          "property_path": "extensions.availability-ext.availability_impact",
+          "name": "Percent Unavailable",
+          "details": "How much of the affected systems or services could not be used, from 0 (no loss) to 100 (completely unavailable)."
+        }
+      ]
     },
     {
       "id": "impact-other",
-      "type": "impact"
+      "type": "impact",
+      "name": "Other Impacts"
     }
   ]
 }

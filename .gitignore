@@ -1,3 +1,7 @@
 validator/__pycache__/*
 .pytest_cache
 __pycache__/
+
+# AWS Lambda package (lambda/build.sh)
+build/
+dist/

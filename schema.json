@@ -116,7 +116,7 @@
                                     },
                                     "property_rules": {
                                         "type": "object",
-                                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies.",
+                                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies. A key with dots is a path through nested objects, like embedded_references property_path, for example \"extensions.confidentiality-ext.information_type\".",
                                         "patternProperties": {
                                             ".+": {
                                                 "oneOf": [
@@ -256,7 +256,7 @@
                     },
                     "property_rules": {
                         "type": "object",
-                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies.",
+                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies. A key with dots is a path through nested objects, like embedded_references property_path, for example \"extensions.confidentiality-ext.information_type\".",
                         "patternProperties": {
                             ".+": {
                                 "oneOf": [
@@ -345,6 +345,41 @@
                 "additionalProperties": false
             }
         },
+        "scale_mappings": {
+            "type": "object",
+            "patternProperties": {
+                ".+": {
+                    "type": "array",
+                    "description": "The name of the scale to use for the mapping",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "default_value": {
+                                "type": ["number", "null"],
+                                "description": "The value that will be applied if this answer is set. null (with null min_value and max_value) is an answer such as \"Not Specified\" that leaves the property out of the STIX."
+                            },
+                            "min_value": {
+                                "type": ["number", "null"],
+                                "description": "The minimum value for this numeric range when reading an answer. This must be equal to or greater than default_value."
+                            },
+                            "max_value": {
+                                "type": ["number", "null"],
+                                "description": "The maximum value for this numeric range when reading an answer.  This must be equal to or less than default_value."
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "The name of this range for a mapping"
+                            },
+                            "description": {
+                                "type": "string",
+                                "description": "A description of this entry in the scale"
+                            }
+                        }
+                    },
+                    "required": ["default_value", "min_value", "max_value", "name"]
+                }
+            }
+        },
         "question_order": {
             "type": "array",
             "items": {
@@ -357,6 +392,45 @@
                     "type": {
                         "type": "string",
                         "description": "The STIX type to ask this question to fill information in for."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The name for this question group."
+                    },
+                    "multiple": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Indicates whether this can be answered multiple times."
+                    },
+                    "subquestions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "property_path": {
+                                    "type": "string",
+                                    "description": "Path to the property the question answers"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "description": "The name of the question."
+                                },
+                                "details": {
+                                    "type": "string",
+                                    "description": "Additional details about the question to help a user answer it."
+                                },
+                                "scale_name": {
+                                    "type": "string",
+                                    "description": "The name of the scale to use for this question. This must match a scale defined in the scale_mappings property. This can only be used for numeric values."
+                                }
+                            },
+                            "required": [
+                                "property_path",
+                                "name",
+                                "details"
+                            ],
+                            "additionalProperties": false
+                        }
                     }
                 },
                 "required": [

@@ -91,6 +91,77 @@ services:
 or `args:` in a Kubernetes container spec. The image has a health check that calls `/api/profiles`.
 Put it behind a TLS-terminating proxy before exposing it.
 
+## Running on AWS Lambda
+
+`lambda/build.sh` builds a Lambda deployment package (a .zip) of the same app, with the same ATT&CK
+cache and extension schemas as the container. `lambda/lambda_function.py` is the entry point: it
+serves the Flask app through [apig-wsgi](https://github.com/adamchainz/apig-wsgi), so the function
+can sit behind a Lambda function URL, an API Gateway HTTP API or REST API, or an Application Load
+Balancer.
+
+```bash
+bash lambda/build.sh                                   # dist/stix-checker-lambda.zip, x86_64
+bash lambda/build.sh --arch arm64 --attack-version 20.1
+bash lambda/build.sh --add ./my-profiles -- \
+    --profiles my-profiles --store-dir cache --extensions extensions --max-upload-mb 6 --max-depth 2
+```
+
+The script needs bash, git, python3 with pip, and network access to github.com,
+raw.githubusercontent.com and PyPI. It runs on Linux, macOS, or Windows under Git Bash or WSL. The
+runtime's dependencies are downloaded as wheels for the Lambda platform, so the build machine's
+Python version and OS do not matter. It then runs `docker/build_data.py`, the same code as the
+container's data stage, to write `cache/` and `extensions/` into the package. Tests are left out:
+the repository's own test suites and the `test`/`tests` packages and benchmarks that dependencies ship.
+Options:
+
+| Option | Default | |
+|---|---|---|
+| `--attack-version` | `latest` | ATT&CK release for the cache, such as `20.1`, or `none` for an empty cache |
+| `--extension-ref` | `main` | cti-stix-common-objects commit or branch for the extension schemas |
+| `--arch` | `x86_64` | `x86_64` or `arm64`; must match the function's architecture |
+| `--python` | `3.13` | the function's Python runtime version |
+| `--add PATH` | | copy a file or folder (such as your own profiles) into the package root; repeatable |
+| `--out`, `--work` | `dist/stix-checker-lambda.zip`, `build/lambda` | output zip and build folder |
+
+The app still reads no environment variables. Its settings are the arguments after `--`, the same
+ones `python -m webapp.app` takes. They are saved in the package as `lambda_args.json` and parsed at
+cold start, so a bad setting fails the cold start with the usual message in the function's log.
+Relative paths are relative to the package root. Without arguments after `--`, the settings are
+`--profiles examples/profiles --store-dir cache --extensions extensions --max-upload-mb 6`. If you
+give your own, repeat `--store-dir cache --extensions extensions` to use the cache and schemas.
+`--host`, `--port`, `--server`, `--threads` and `--debug` have no effect on Lambda. To change a
+setting, rebuild and upload the package.
+
+With ATT&CK 20.1 the package is about 34 MB zipped and 66 MB unzipped, under Lambda's 50 MB direct
+upload and 250 MB unzipped limits. The script reports both sizes. It stops if the package is over
+250 MB unzipped, and tells you to upload through S3 if it is over 50 MB zipped.
+
+Function settings:
+
+- Runtime `python3.13` (or the `--python` you built for), handler `lambda_function.handler`, and
+  the architecture you built for.
+- Memory of about 1024 MB and a timeout of about 30 seconds. A cold start took about 2.5 seconds in
+  testing. Large submissions with deep resolution need more of both.
+- Lambda limits request and response payloads to 6 MB, which is why the default `--max-upload-mb`
+  is 6. A function URL or API Gateway in front of the function is the HTTP endpoint. API Gateway has
+  its own 29 second default timeout.
+
+Example AWS CLI commands (the role needs only the basic Lambda execution policy):
+
+```bash
+aws lambda create-function --function-name stix-checker \
+    --runtime python3.13 --architectures x86_64 --handler lambda_function.handler \
+    --memory-size 1024 --timeout 30 --role arn:aws:iam::<account>:role/<lambda-role> \
+    --zip-file fileb://dist/stix-checker-lambda.zip
+aws lambda create-function-url-config --function-name stix-checker --auth-type AWS_IAM
+aws lambda update-function-code --function-name stix-checker \
+    --zip-file fileb://dist/stix-checker-lambda.zip          # after a rebuild
+```
+
+`--auth-type NONE` makes the URL public, which also needs a resource policy allowing
+`lambda:InvokeFunctionUrl`. Put authentication in front of it before you use it for real
+submissions.
+
 ## Using it
 
 1. Choose a profile.
@@ -121,7 +192,20 @@ remaining questions** opens the same wizard for the submission in the box.
 type whose `ids` holds the id, the same first-match-wins order the validator uses. Each becomes one
 step of the wizard, in the listed order, with the rule's `description` shown as help.
 
-- **What is asked.** Only what STIX or the profile requires: STIX-required properties (read from the
+An entry can also have a `name` for the step (for example "Impacted Organization" instead of the
+rule name) and `subquestions`, each `{"property_path", "name", "details"}`, that word the questions:
+the field at `property_path` is shown as `name` with `details` as its help (the STIX description
+stays one click away), and those fields are asked first, in that order. A value asked inside a list
+of objects is named `<path>.<name>`, for example `external_references.external_id` for a CAGE code.
+The same wording is used when an uploaded object is matched to that rule. A subquestion can also
+name a property that neither STIX nor the rule requires, such as `description`, an impact's
+`start_time` or `extensions.confidentiality-ext.record_count`: it is asked as an optional question,
+marked "(optional)". An optional question starts empty (no default, not even for timestamps), and
+when it is left unanswered the property is left out of the object; it is never written as null. A
+subquestion for a property no schema defines is reported as a profile warning and not shown.
+
+- **What is asked.** What STIX or the profile requires, plus the optional questions the entry's
+  subquestions name: STIX-required properties (read from the
   STIX 2.1 schemas bundled with stix2-validator, and the extension schemas for types an extension
   defines, such as impact), the rule's `property_rules`, and the required fields of its
   `required_extensions`. A single allowed value is filled in without asking (for example an impact's
@@ -130,8 +214,32 @@ step of the wizard, in the listed order, with the rule's `description` shown as 
   A property that uses an open vocabulary (STIX 2.1's, from stix2-validator, or one an extension
   schema defines, such as the incident `investigation_status`) offers its values in an optional
   dropdown with autocomplete; any other value can still be typed.
+  A timestamp (such as `published`, `start_time`, `end_time` or `due_date`) can be typed as a STIX
+  timestamp, picked with the browser's date and time picker (in local time, stored as UTC), or set
+  with **Now**. When the object has a fidelity for it (an impact's, event's or task's
+  `start_time_fidelity` and `end_time_fidelity`), the fidelity is a dropdown that defaults to `day`,
+  and the picker asks only for that precision: a date for `day`, a month for `month`, a year for
+  `year`, and a time to the hour, minute or second otherwise. The value is trimmed to match (for
+  `day`, `2026-12-01T00:00:00Z`). Day, month and year are calendar dates in UTC; finer times are
+  picked in local time and stored in UTC. A fidelity is only written when its timestamp is.
+- **Scales.** A subquestion with a `scale_name` turns a number (such as `confidence`,
+  `criticality` or `availability_impact`) into a choice of that scale's entries in the profile's
+  `scale_mappings` (`stixschema.scaled_field`): a select box of the entry names, with no number to
+  type. Choosing an entry stores its `default_value`; a value already in an upload shows as the entry
+  whose `min_value`–`max_value` range holds it. An entry whose `default_value`, `min_value` and
+  `max_value` are all null (such as "Not Specified") leaves the property out of the STIX; for a
+  property STIX requires it is shown but cannot be chosen. A scale on a field that is not a number,
+  and ranges that overlap within a scale, are profile warnings.
 - **How many.** Each step starts with the rule's `min_count` objects. Rules with `min_count` 0 start
-  empty behind **Add more**, and **Add another** stops at `max_count`.
+  empty behind **Add more**, and **Add another** stops at the rule's `max_count`. The type's own
+  limits in `object_limits` apply across every step of that type, counting objects already in an
+  upload: **Add more** and **Add another** stop when the type's `max_count` is reached, and the last
+  step of a type cannot be left until the type's `min_count` is met (for example a second impact
+  that may come from any impact step). Generate also drops answers beyond a type's `max_count` and
+  says so. A `question_order` entry is answered once unless it has `"multiple": true`, so its step
+  holds one object at most and has no **Add another**. When an entry answered once points to a rule
+  whose `min_count` is more than one, the profile gets a warning, and the rest must be supplied in an
+  upload.
 - **Who you are and the marking.** When the profile requires `created_by_ref` (an embedded reference
   rule that is not optional, or a property rule), the wizard opens with **Who are you?**. The answer
   is an identity matching the rule the reference targets, and that step is moved to the front. When
@@ -145,13 +253,22 @@ step of the wizard, in the listed order, with the rule's `description` shown as 
   the same choices can be set all at once, and after changing one the rest of its group can follow.
 - **Uploaded content.** Objects the upload already has count toward each rule, so only the
   remainder is asked. An uploaded object that matches no rule of its type gets a **which rule is this
-  meant to match?** step; choosing a rule asks for what the object is missing.
+  meant to match?** step. Choosing a rule asks for what the object is missing first, then shows the
+  rule's other questions with the values the object already has, which can be changed too.
+  Each step lists the uploaded objects that already answer it, folded away. Opening one shows the
+  step's questions filled in with the object's values, and they can be changed like any other answer.
+  Only the answers that were changed are written back (`answers.edits`), so the object keeps
+  everything else it has. Clearing an optional answer removes the property. A required answer cannot
+  be cleared. **Undo my changes** puts the object back as it was uploaded.
 - **Where it stops.** The wizard ends when the listed questions are answered. Rules that are not in
   `question_order` are never asked, because some profiles expect that content as plain STIX. Errors
   for them are listed on the review under **Supply as STIX**.
-- **When it rebuilds.** The diagram and the review are rebuilt on **Next**, **Add another** and
-  **Apply link choices**, not while typing. Link choices on the review (including "Set all to" and
-  "Use this for the remaining") take effect when applied.
+- **When it builds.** Only when **Check submission** is pressed on the review. Typing, **Next**,
+  **Back** and **Add another** never ask the server to build; the diagram stays empty until the
+  first check. Link choices on the review (including "Set all to" and "Use this for the remaining")
+  take effect at the next check. If answers change after a check, the review says the result is out
+  of date and **Use this submission** and **Download** stay off until it is checked again. (Choosing
+  which rule an uploaded object is meant to match still asks the server for the updated questions.)
 - **Review.** Every change is shown before it is used: the new objects, each changed uploaded object
   with a diff (and a new `modified` timestamp), the check result and the diagram. **Use this
   submission** puts it in the submission box and checks it; **Download** saves it.
@@ -173,6 +290,9 @@ The API is stateless: the browser sends every answer each time.
 "rule_choice": {stix id: rule name}, "fixes": {stix id: {field path: value}}, "links": {question
 key: id or [ids]}}`. Problems with `question_order` (an entry that names no rule, or a pair listed
 twice) are shown with the profile as warnings; those entries are skipped.
+
+Static files are linked with their modification time (`?v=...`), so a browser loads the updated
+wizard after a new version is deployed instead of a cached copy.
 
 ## Guidance per error type
 
@@ -220,6 +340,8 @@ STIX 2.1 requires for a new version. The envelope or bundle around the objects i
 | `static/stix2viz/` | Third-party, unmodified: see "Diagram credits" below. |
 | `static/stix2viz-define.js` | Lets the unmodified `stix2viz.js` (an AMD module) load from a plain `<script>` tag. |
 
+Outside `webapp/`, `lambda/lambda_function.py` is the AWS Lambda entry point and `lambda/build.sh` builds its package.
+
 ## What the app uses from the library
 
 Besides `validate_stix_document`, the guidance uses the rule matches that call records in
@@ -236,7 +358,8 @@ validator enforces.
   (`resolve_external`) are validated but not offered as candidates.
 - Fixes never invent content: where new data is needed (a new object, an external id), the guidance
   says what is needed and the object can be edited by hand. The guided builder asks for it instead.
-- The builder asks only required fields, with the rule `description` as the only question text.
+- The builder asks only required fields; question text comes from the rule `description` and the
+  `question_order` names and subquestions.
   Optional properties are added afterwards by editing the objects. A field whose value is a nested
   object that no rule describes (for example an impact's `impacted_entity_counts`) is not asked.
 - The type of an extension-defined object (impact, event, task) is taken from its extension
@@ -258,6 +381,9 @@ typing a value where there is none) builds a submission that passes; link answer
 marking steps, partial uploads and "supply as STIX" errors are covered too. `test_wizard_ui.py` runs
 the wizard in a real browser with Playwright (from scratch and from an upload); it is skipped when
 Playwright or a browser is not installed.
+
+`python -m pytest lambda` checks the Lambda entry point with function URL and REST API events. It
+needs `pip install -r lambda/requirements.txt` and is skipped without it.
 
 ## Diagram credits
 

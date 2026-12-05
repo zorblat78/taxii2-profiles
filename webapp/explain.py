@@ -10,7 +10,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 from . import introspect
-from .documents import ref_type
+from .documents import get_path, ref_type
 
 MAX_CANDIDATES = 5
 
@@ -87,8 +87,8 @@ def explain_property(validator, obj: Dict[str, Any], key: str, rule: Dict[str, A
         return None
     obj_id = obj.get('id')
     rt = rule.get('rule_type')
-    missing = key not in obj
-    value = obj.get(key)
+    value = obj.get(key) if key in obj else get_path(obj, key)
+    missing = key not in obj and value is None
     fixes: List[Dict[str, Any]] = []
 
     if rt == 'enum':

@@ -52,7 +52,7 @@ class ProfileLibrary:
 
     def reload(self) -> None:
         from .builder import question_order_problems
-        from .service import build_validator, InputError  # avoid an import cycle
+        from .service import build_validator, InputError, DEFAULT_EXTENSION_DIR  # avoid an import cycle
 
         profiles: Dict[str, Profile] = {}
         for path in sorted(self.folder.glob('*.json'), key=lambda p: p.name.lower()):
@@ -66,7 +66,8 @@ class ProfileLibrary:
                         profile.description = template['description'].strip()
                 validator = build_validator(template, self.validator_options)
                 profile.template = template
-                profile.warnings = question_order_problems(validator, template)
+                ext = self.validator_options.get('extension_dir') or DEFAULT_EXTENSION_DIR
+                profile.warnings = question_order_problems(validator, template, str(ext) if Path(ext).is_dir() else None)
             except json.JSONDecodeError as exc:
                 profile.errors = [f"Not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})."]
             except InputError as exc:

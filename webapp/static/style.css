@@ -86,6 +86,11 @@ dialog textarea { height: 50vh; }
 .after.pass { color: var(--pass); font-weight: 600; }
 .after.fail { color: var(--fail); font-weight: 600; }
 .hint { color: var(--muted); font-size: 13px; }
+.timestamp { display: flex; gap: 6px; align-items: center; }
+.timestamp input[type=text] { flex: 1 1 auto; min-width: 0; }
+.timestamp .picker, .timestamp .now { flex: none; width: auto; }
+.timestamp input.picker[type=number] { width: 7em; }
+.field label .optional { color: var(--muted); font-weight: normal; font-size: 13px; }
 .error-text { color: var(--fail); }
 
 /* guided builder */
@@ -110,6 +115,9 @@ dialog textarea { height: 50vh; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .sub-item { border-left: 3px solid var(--line); padding-left: 8px; margin: 4px 0; }
 .existing { background: var(--pass-bg); border-radius: 6px; padding: 6px 10px; font-size: 13px; }
+.existing-object { border: 1px solid var(--line); border-left: 4px solid var(--pass); border-radius: 6px; padding: 6px 12px; margin: 8px 0; }
+.existing-object summary { cursor: pointer; font-weight: 600; }
+.instance-existing { border: 0; padding: 6px 0 0; margin: 0; }
 .link-group { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
 .link-group .bulk { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }

@@ -1,0 +1,2 @@
+# Added to webapp/requirements.txt for the AWS Lambda package (see build.sh).
+apig-wsgi>=2.20

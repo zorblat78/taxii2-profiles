@@ -172,6 +172,39 @@ class STIXTemplateValidator:
                 errors.append(f"Object type '{obj_type}' has a min_count of {type_min} that is less than the sum of the min_counts for its rules which is {required_min}.")
             if type_max is not None and required_min > type_max:
                 errors.append(f"Object type '{obj_type}' has a max_count of {type_max} that is less than the sum of the min_counts for its rules which is {required_min}.")
+        errors.extend(self._scale_errors(template))
+        return errors
+
+    @staticmethod
+    def _scale_errors(template: Dict[str, Any]) -> List[str]:
+        """scale_mappings entries must be complete and keep min_value <= default_value <= max_value
+        (or have all three null: an answer that leaves the property out), and every scale_name a
+        question uses must be defined."""
+        errors = []
+        scales = template.get('scale_mappings', {}) or {}
+        for scale_name, entries in scales.items():
+            for n, entry in enumerate(entries, 1):
+                label = f"Scale '{scale_name}' entry {n}" + (f" ('{entry['name']}')" if isinstance(entry.get('name'), str) else '')
+                missing = [k for k in ('name', 'default_value', 'min_value', 'max_value') if k not in entry]
+                if missing:
+                    errors.append(f"{label} is missing {', '.join(missing)}.")
+                    continue
+                low, default, high = entry['min_value'], entry['default_value'], entry['max_value']
+                if low is None and default is None and high is None:
+                    continue  # an answer such as "Not Specified": the property is left out
+                if low is None or default is None or high is None:
+                    errors.append(f"{label} must have all of min_value, default_value and max_value null (an answer "
+                                  f"that leaves the property out) or none of them; it has {low}, {default} and {high}.")
+                    continue
+                if not low <= default <= high:
+                    errors.append(f"{label} must have min_value <= default_value <= max_value; it has "
+                                  f"{low}, {default} and {high}.")
+        for n, entry in enumerate(template.get('question_order', []) or [], 1):
+            for sub in entry.get('subquestions', []) or []:
+                name = sub.get('scale_name')
+                if name is not None and name not in scales:
+                    errors.append(f"question_order entry {n} ({entry.get('type')} '{entry.get('id')}'): subquestion "
+                                  f"'{sub.get('name')}' uses scale '{name}', which scale_mappings does not define.")
         return errors
 
     def _load_template(self, template: Dict[str, Any]) -> None:
@@ -788,11 +821,22 @@ class STIXTemplateValidator:
         return objects_by_id
 
     def _validate_property_rule(self, obj: Dict[str, Any], key: str, property_rule: Dict[str, Any]) -> bool:
-        """Return True if obj[key] satisfies the property rule. A missing property never matches."""
-        if not isinstance(obj, dict) or key not in obj:
+        """Return True if the property at key satisfies the property rule. A missing property never
+        matches. A key with dots is a path through nested objects, like
+        embedded_references.property_path ("extensions.confidentiality-ext.information_type"); a
+        property whose own name has a dot is still found under that name first."""
+        if not isinstance(obj, dict):
             return False
-
-        value = obj[key]
+        if key in obj:
+            value = obj[key]
+        elif '.' in key:
+            value = obj
+            for part in key.split('.'):
+                if not isinstance(value, dict) or part not in value:
+                    return False
+                value = value[part]
+        else:
+            return False
         rule_type = property_rule.get("rule_type")
 
         if rule_type == "enum":
