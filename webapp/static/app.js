@@ -100,7 +100,9 @@ function showDescription() {
   const p = state.profiles[$('profile').value];
   const box = $('profile-description');
   box.textContent = p && p.description ? p.description : '';
-  box.hidden = !(p && p.description);
+  const warnings = p && p.warnings ? p.warnings : [];
+  if (warnings.length) box.append(el('ul', { class: 'hint' }, warnings.map((w) => el('li', {}, w))));
+  box.hidden = !(p && (p.description || warnings.length));
 }
 
 async function loadExamples() {
@@ -183,7 +185,11 @@ function render(result) {
     $('errors').appendChild(errorCard(err, i));
     (err.guidance.objects || []).forEach((id) => highlighted.add(id));
   });
-  renderObjects(s === 'profile_error' || s === 'input_error' ? [] : currentObjects(), highlighted);
+  const shown = s === 'profile_error' || s === 'input_error' ? [] : currentObjects();
+  renderObjects(shown, highlighted);
+  $('diagram-box').hidden = !shown.length;
+  if (shown.length) drawDiagram(shown, highlighted, showObject);
+  if (typeof offerQuestions === 'function') offerQuestions(result);  // builder.js
 }
 
 function idLink(id) {

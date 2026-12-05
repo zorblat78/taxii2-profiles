@@ -81,6 +81,10 @@
                                         "type": "string",
                                         "description": "The name of this this rule used for debugging."
                                     },
+                                    "description": {
+                                        "type": "string",
+                                        "description": "An optional description for this rule."
+                                    },
                                     "ids": {
                                         "type": "array",
                                         "items": {
@@ -340,6 +344,28 @@
                 ],
                 "additionalProperties": false
             }
+        },
+        "question_order": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "The ID rule that must match the filled in object."
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "The STIX type to ask this question to fill information in for."
+                    }
+                },
+                "required": [
+                    "id",
+                    "type"
+                ],
+                "additionalProperties": false
+            },
+            "description": "An array of rule IDs that defines the order in which questions are asked to build an envelope."
         }
     },
     "definitions": {

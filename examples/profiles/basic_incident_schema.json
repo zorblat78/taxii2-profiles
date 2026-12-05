@@ -1,6 +1,6 @@
 {
   "name": "Ransomware incident with report",
-  "description": "One incident using the incident extension, with a confidentiality impact and an availability impact listed in its impact_refs, at least one identity with a CAGE code that the incident has an impacts relationship to, and at least one report. Only the listed object types are allowed.",
+  "description": "One incident using the incident extension, with a confidentiality impact and an availability impact listed in its impact_refs, at least one identity with a CAGE code that the incident has an impacts relationship to, and at least one report whose object_refs lists every other object in the submission, relationships included. Only the listed object types are allowed.",
   "allow_additional": false,
   "object_limits": {
     "incident": {
@@ -9,8 +9,10 @@
       "id_map": [
         {
           "name": "incident-1",
+          "description": "The incident itself, with the incident core extension filled in.",
           "ids": [
-            "incident-1"
+            "incident-1",
+            "report-contents"
           ],
           "min_count": 1,
           "max_count": 1,
@@ -26,8 +28,10 @@
       "id_map": [
         {
           "name": "CAGE Identity",
+          "description": "An organization the incident impacted, identified by its CAGE code.",
           "ids": [
-            "impacted-entity"
+            "impacted-entity",
+            "report-contents"
           ],
           "min_count": 1,
           "max_count": null,
@@ -58,8 +62,10 @@
       "id_map": [
         {
           "name": "confidentiality impact",
+          "description": "How the incident affected the confidentiality of information.",
           "ids": [
-            "impact-confidentiality"
+            "impact-confidentiality",
+            "report-contents"
           ],
           "min_count": 1,
           "max_count": null,
@@ -74,8 +80,10 @@
         },
         {
           "name": "availability impact",
+          "description": "How the incident affected the availability of systems or services.",
           "ids": [
-            "impact-availability"
+            "impact-availability",
+            "report-contents"
           ],
           "min_count": 1,
           "max_count": null,
@@ -90,8 +98,10 @@
         },
         {
           "name": "other impacts",
+          "description": "Any other impact of the incident (economic, integrity, physical, and so on).",
           "ids": [
-            "impact-other"
+            "impact-other",
+            "report-contents"
           ],
           "min_count": 0,
           "max_count": null
@@ -100,29 +110,127 @@
     },
     "report": {
       "min_count": 1,
-      "max_count": null
+      "max_count": null,
+      "id_map": [
+        {
+          "name": "report",
+          "description": "The report that lists every object in this submission.",
+          "ids": [
+            "report-1"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
     },
-    "task": {},
-    "event": {},
-    "email-addr": {},
-    "observed-data": {},
-    "sighting": {},
-    "attack-pattern": {},
-    "user-account": {}
+    "task": {
+      "id_map": [
+        {
+          "name": "task in report",
+          "ids": [
+            "report-contents"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    },
+    "event": {
+      "id_map": [
+        {
+          "name": "event in report",
+          "ids": [
+            "report-contents"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    },
+    "email-addr": {
+      "id_map": [
+        {
+          "name": "email-addr in report",
+          "ids": [
+            "report-contents"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    },
+    "observed-data": {
+      "id_map": [
+        {
+          "name": "observed-data in report",
+          "ids": [
+            "report-contents"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    },
+    "sighting": {
+      "id_map": [
+        {
+          "name": "sighting in report",
+          "ids": [
+            "report-contents"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    },
+    "attack-pattern": {
+      "id_map": [
+        {
+          "name": "attack-pattern in report",
+          "ids": [
+            "report-contents"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    },
+    "user-account": {
+      "id_map": [
+        {
+          "name": "user-account in report",
+          "ids": [
+            "report-contents"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    }
   },
   "relationship_rules": [
     {
       "name": "relationship from incident impacting identity",
-      "ids": ["relationships"],
+      "ids": [
+        "relationships",
+        "report-contents"
+      ],
       "relationship_type": "impacts",
-      "source_ids": ["incident-1"],
-      "target_ids": ["impacted-entity"],
+      "source_ids": [
+        "incident-1"
+      ],
+      "target_ids": [
+        "impacted-entity"
+      ],
       "source_coverage": "full",
       "target_coverage": "partial"
     },
     {
       "name": "other relationships",
-      "ids": ["relationships"],
+      "ids": [
+        "relationships",
+        "report-contents"
+      ],
       "relationship_type": null,
       "source_ids": null,
       "target_ids": null,
@@ -153,6 +261,43 @@
         "impact-confidentiality",
         "impact-other"
       ]
+    },
+    {
+      "name": "report lists every object",
+      "id": "report-1",
+      "coverage": "full",
+      "optional": false,
+      "property_path": "object_refs",
+      "rule_type": "list",
+      "target_ids": [
+        "report-contents"
+      ]
+    }
+  ],
+  "question_order": [
+    {
+      "id": "incident-1",
+      "type": "incident"
+    },
+    {
+      "id": "impacted-entity",
+      "type": "identity"
+    },
+    {
+      "id": "impact-confidentiality",
+      "type": "impact"
+    },
+    {
+      "id": "impact-availability",
+      "type": "impact"
+    },
+    {
+      "id": "impact-other",
+      "type": "impact"
+    },
+    {
+      "id": "report-1",
+      "type": "report"
     }
   ]
 }

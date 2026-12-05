@@ -16,3 +16,8 @@ stix2-validator, and the files in this folder), so validation does not need netw
 
 To add another extension, copy its folder from the same repository (or any folder holding
 `<extension-definition id>.json` schemas) next to `incident-ef7/`.
+
+The container image (see `../Dockerfile` and `../webapp/README.md`) does not use only this folder:
+its build downloads every extension schema in cti-stix-common-objects'
+`extension-definition-specifications` and merges them with this folder, where this folder's files
+win.

@@ -1,2 +1,4 @@
 flask>=3.0
+waitress>=3.0
+stix2>=3.0
 -r ../validator/requirements.txt

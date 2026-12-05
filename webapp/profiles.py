@@ -3,7 +3,9 @@
 Every ``*.json`` file in the folder is a profile. It is identified by its file name without
 ``.json`` and shown by its ``name`` when the template has one (otherwise by that file name), with
 its ``description`` if it has one. Each profile is checked with the validator when it is loaded: a
-profile that fails is still listed, with its problems, but cannot be chosen.
+profile that fails is still listed, with its problems, but cannot be chosen. A profile with a
+``question_order`` can also be used by the guided builder; entries that name no rule, or that are
+listed twice, are reported as warnings and skipped.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ class Profile:
     path: Path
     template: Optional[Dict[str, Any]] = None
     errors: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)  # problems with question_order; the profile still works
     label: str = ''
     description: Optional[str] = None
 
@@ -27,20 +30,28 @@ class Profile:
     def valid(self) -> bool:
         return self.template is not None and not self.errors
 
+    @property
+    def has_questions(self) -> bool:
+        """The guided builder can be used: the profile lists questions in question_order."""
+        return self.valid and bool(self.template.get('question_order'))
+
     def summary(self) -> Dict[str, Any]:
         return {'name': self.name, 'label': self.label or self.name, 'description': self.description,
-                'file': self.path.name, 'valid': self.valid, 'errors': self.errors}
+                'file': self.path.name, 'valid': self.valid, 'errors': self.errors,
+                'warnings': self.warnings, 'has_questions': self.has_questions}
 
 
 class ProfileLibrary:
-    def __init__(self, folder: Union[str, Path]):
+    def __init__(self, folder: Union[str, Path], validator_options: Optional[Dict[str, Any]] = None):
         self.folder = Path(folder)
+        self.validator_options = dict(validator_options or {})  # schema and extensions to check profiles with
         if not self.folder.is_dir():
             raise ValueError(f"Profile folder not found: {self.folder}")
         self.profiles: Dict[str, Profile] = {}
         self.reload()
 
     def reload(self) -> None:
+        from .builder import question_order_problems
         from .service import build_validator, InputError  # avoid an import cycle
 
         profiles: Dict[str, Profile] = {}
@@ -53,8 +64,9 @@ class ProfileLibrary:
                         profile.label = template['name'].strip()
                     if isinstance(template.get('description'), str) and template['description'].strip():
                         profile.description = template['description'].strip()
-                build_validator(template, {})
+                validator = build_validator(template, self.validator_options)
                 profile.template = template
+                profile.warnings = question_order_problems(validator, template)
             except json.JSONDecodeError as exc:
                 profile.errors = [f"Not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno})."]
             except InputError as exc:

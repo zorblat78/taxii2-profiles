@@ -9,8 +9,10 @@
       "id_map": [
         {
           "name": "attack",
+          "description": "An attack pattern that was seen.",
           "ids": [
-            "attack", "all"
+            "attack",
+            "all"
           ],
           "min_count": 1,
           "max_count": null
@@ -23,8 +25,10 @@
       "id_map": [
         {
           "name": "sighting",
+          "description": "A sighting of an attack pattern, backed by observed data.",
           "ids": [
-            "sighting", "all"
+            "sighting",
+            "all"
           ],
           "min_count": 1,
           "max_count": null
@@ -37,8 +41,10 @@
       "id_map": [
         {
           "name": "observation",
+          "description": "What was observed: the email addresses and user accounts involved.",
           "ids": [
-            "observation", "all"
+            "observation",
+            "all"
           ],
           "min_count": 1,
           "max_count": null
@@ -52,7 +58,8 @@
         {
           "name": "email",
           "ids": [
-            "sco", "all"
+            "sco",
+            "all"
           ],
           "min_count": 1,
           "max_count": null
@@ -66,7 +73,8 @@
         {
           "name": "email",
           "ids": [
-            "sco", "all"
+            "sco",
+            "all"
           ],
           "min_count": 1,
           "max_count": null
@@ -75,7 +83,18 @@
     },
     "report": {
       "min_count": 1,
-      "max_count": null
+      "max_count": null,
+      "id_map": [
+        {
+          "name": "report",
+          "description": "A report that lists the objects in this submission.",
+          "ids": [
+            "report"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
     }
   },
   "embedded_references": [
@@ -108,6 +127,32 @@
       "target_ids": [
         "attack"
       ]
+    }
+  ],
+  "question_order": [
+    {
+      "id": "attack",
+      "type": "attack-pattern"
+    },
+    {
+      "id": "sco",
+      "type": "email-addr"
+    },
+    {
+      "id": "sco",
+      "type": "user-account"
+    },
+    {
+      "id": "observation",
+      "type": "observed-data"
+    },
+    {
+      "id": "sighting",
+      "type": "sighting"
+    },
+    {
+      "id": "report",
+      "type": "report"
     }
   ]
 }

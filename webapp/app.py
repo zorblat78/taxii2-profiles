@@ -5,8 +5,10 @@ Run from the repository root:
     pip install -r webapp/requirements.txt
     python -m webapp.app --profiles examples/profiles          # http://127.0.0.1:5000
 
-Options: --profiles DIR (required), --host, --port, --max-objects N, --store-dir DIR,
---no-stix-validation. See webapp/README.md.
+Options: --profiles DIR (required), --host, --port, --schema FILE, --extensions DIR,
+--store-dir DIR, --max-depth N, --max-objects N, --no-stix-validation, --max-upload-mb N, --samples DIR,
+--no-samples, --debug, --server flask|waitress, --threads N. See webapp/README.md. The app reads no environment variables: a container
+passes its settings as these arguments (for example `--port "$PORT"` in its start command).
 
 Routes:
     GET  /                      the GUI
@@ -24,7 +26,6 @@ the current submission and sends it with every request.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -35,21 +36,40 @@ from . import service
 from .profiles import ProfileLibrary
 
 SAMPLES_DIR = service.REPO_ROOT / 'examples' / 'stix'
-MAX_UPLOAD_BYTES = int(os.environ.get('MAX_UPLOAD_BYTES', 10 * 1024 * 1024))
+DEFAULT_MAX_UPLOAD_MB = 10
 
 
 def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_validation: bool = True,
-               store_dir: Optional[str | Path] = None, samples_dir: Optional[Path] = SAMPLES_DIR) -> Flask:
-    """Build the app. Profiles are read from profile_dir once, here."""
-    if store_dir is not None:
-        if not Path(store_dir).is_dir():
-            raise ValueError(f"Store folder not found: {store_dir}")
-        service.STORE_DIR = str(store_dir)
-    library = ProfileLibrary(profile_dir)
-    validator_options = {'max_objects': max_objects, 'stix_validation': stix_validation}
+               store_dir: Optional[str | Path] = None, samples_dir: Optional[str | Path] = SAMPLES_DIR,
+               schema_path: Optional[str | Path] = None, extension_dir: Optional[str | Path] = None,
+               max_upload_bytes: int = DEFAULT_MAX_UPLOAD_MB * 1024 * 1024, max_depth: int = 1) -> Flask:
+    """Build the app from explicit settings (it reads no environment variables). Profiles are
+    read from profile_dir once, here. Raises ValueError for a setting that cannot work."""
+    if store_dir is not None and not Path(store_dir).is_dir():
+        raise ValueError(f"Store folder not found: {store_dir}")
+    if schema_path is not None and not Path(schema_path).is_file():
+        raise ValueError(f"Template schema file not found: {schema_path}")
+    if extension_dir is not None and not Path(extension_dir).is_dir():
+        raise ValueError(f"Extension folder not found: {extension_dir}")
+    if samples_dir is not None and samples_dir is not SAMPLES_DIR and not Path(samples_dir).is_dir():
+        raise ValueError(f"Samples folder not found: {samples_dir}")
+    if max_upload_bytes <= 0:
+        raise ValueError("The upload limit must be more than 0.")
+    if max_objects is not None and max_objects < 1:
+        raise ValueError("--max-objects must be 1 or more.")
+    if max_depth < 0:
+        raise ValueError("--max-depth must be 0 or more.")
+    samples_dir = Path(samples_dir) if samples_dir is not None else None
+    validator_options = {
+        'max_objects': max_objects, 'max_depth': max_depth, 'stix_validation': stix_validation,
+        'store_dir': str(store_dir) if store_dir is not None else None,
+        'schema_path': str(schema_path) if schema_path is not None else None,
+        'extension_dir': str(extension_dir) if extension_dir is not None else None,
+    }
+    library = ProfileLibrary(profile_dir, validator_options)
 
     app = Flask(__name__)
-    app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_BYTES
+    app.config['MAX_CONTENT_LENGTH'] = max_upload_bytes
     app.config['PROFILES'] = library
     app.json.sort_keys = False
 
@@ -92,6 +112,30 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
             result['result']['profile'] = profile.label
         return jsonify(result), (400 if result['status'] in ('fix_error', 'input_error') else 200)
 
+    def build_request(generate: bool):
+        data = body()
+        profile = chosen_profile(data)
+        if not profile.has_questions:
+            abort(400, description=f"Profile '{profile.name}' has no question_order, so it cannot be built from questions.")
+        answers = data.get('answers')
+        answers = {} if answers is None else answers
+        if not isinstance(answers, dict):
+            abort(400, description="answers must be a JSON object.")
+        result = service.build(profile.template, data.get('document'), answers, validator_options,
+                               seed=data.get('seed'), timestamp=data.get('timestamp'), generate=generate)
+        if isinstance(result.get('result'), dict):
+            result['result']['profile'] = profile.label
+        result['profile'] = profile.label
+        return jsonify(result), (200 if result['status'] == 'ok' else 400)
+
+    @app.post('/api/build/plan')
+    def api_build_plan():
+        return build_request(False)
+
+    @app.post('/api/build/generate')
+    def api_build_generate():
+        return build_request(True)
+
     @app.get('/api/examples')
     def api_examples():
         if samples_dir is None or not samples_dir.is_dir():
@@ -122,19 +166,45 @@ def main(argv: Optional[List[str]] = None) -> int:
                                      description='Web service that checks STIX submissions against TAXII template profiles.')
     parser.add_argument('--profiles', required=True,
                         help='folder of profile (template) JSON files; each is offered by its name, or its file name if it has none')
-    parser.add_argument('--host', default='127.0.0.1')
-    parser.add_argument('--port', type=int, default=5000)
-    parser.add_argument('--max-objects', type=int, default=None,
-                        help='most objects (submission plus looked-up objects) to analyze per check')
+    parser.add_argument('--host', default='127.0.0.1', help='address to listen on (default 127.0.0.1)')
+    parser.add_argument('--port', type=int, default=5000, help='port to listen on (default 5000)')
+    parser.add_argument('--schema', default=None,
+                        help=f'template schema file (default {service.DEFAULT_SCHEMA_PATH.name} in the repository)')
+    parser.add_argument('--extensions', default=None,
+                        help='folder of STIX extension definitions used by the STIX 2.1 check '
+                             '(default the repository extensions folder)')
     parser.add_argument('--store-dir', default=None,
                         help='folder of <STIX id>.json files used for profiles with resolve_external')
+    parser.add_argument('--max-depth', type=int, default=1,
+                        help='levels of references to follow when looking objects up in the store (default 1, as the library)')
+    parser.add_argument('--max-objects', type=int, default=None,
+                        help='most objects (submission plus looked-up objects) to analyze per check')
     parser.add_argument('--no-stix-validation', action='store_true',
                         help='skip the STIX 2.1 specification check')
+    parser.add_argument('--max-upload-mb', type=float, default=DEFAULT_MAX_UPLOAD_MB,
+                        help=f'largest request body accepted, in MB (default {DEFAULT_MAX_UPLOAD_MB})')
+    samples = parser.add_mutually_exclusive_group()
+    samples.add_argument('--samples', default=None,
+                         help='folder of sample submissions offered in the GUI (default examples/stix)')
+    samples.add_argument('--no-samples', action='store_true', help='offer no sample submissions')
+    parser.add_argument('--debug', action='store_true',
+                        help="run Flask's debugger and reloader (local development only; flask server)")
+    parser.add_argument('--server', choices=('flask', 'waitress'), default='flask',
+                        help="'flask' is Flask's development server (default); 'waitress' is a production "
+                             "WSGI server (pip install waitress), used by the container image")
+    parser.add_argument('--threads', type=int, default=4, help='worker threads for --server waitress (default 4)')
     args = parser.parse_args(argv)
+    if args.server == 'waitress' and args.debug:
+        parser.error('--debug works only with --server flask')
+    if args.threads < 1:
+        parser.error('--threads must be 1 or more')
 
     try:
         app = create_app(args.profiles, max_objects=args.max_objects,
-                         stix_validation=not args.no_stix_validation, store_dir=args.store_dir)
+                         stix_validation=not args.no_stix_validation, store_dir=args.store_dir,
+                         samples_dir=None if args.no_samples else (args.samples or SAMPLES_DIR),
+                         schema_path=args.schema, extension_dir=args.extensions,
+                         max_upload_bytes=int(args.max_upload_mb * 1024 * 1024), max_depth=args.max_depth)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -143,7 +213,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     for p in library.profiles.values():
         shown = p.name if p.label == p.name else f"{p.label} ({p.path.name})"
         print(f"  {'ok     ' if p.valid else 'INVALID'} {shown}" + ("" if p.valid else f": {' '.join(p.errors)}"))
-    app.run(host=args.host, port=args.port, debug=bool(os.environ.get('FLASK_DEBUG')))
+    if args.server == 'waitress':
+        try:
+            from waitress import serve
+        except ImportError:
+            print("error: --server waitress needs the waitress package (pip install waitress)", file=sys.stderr)
+            return 2
+        print(f"Serving with waitress on http://{args.host}:{args.port} ({args.threads} threads)", flush=True)
+        serve(app, host=args.host, port=args.port, threads=args.threads)
+        return 0
+    app.run(host=args.host, port=args.port, debug=args.debug)
     return 0
 
 

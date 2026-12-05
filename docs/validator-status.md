@@ -2,9 +2,9 @@
 
 Updated 2026-12-05. This describes the code as committed after the validator plan (`validator-plan.md`) and Jeff's follow-up requests were implemented.
 
-**How to check it.** From the repo root, run `python -m pytest validator`. All 336 tests pass:
-- 20 in `validator/test_validator.py`: the original profile and envelope tests, plus the CLI tests.
-- 301 in `validator/test_cases.py`: 222 case runs across the 63 folders in `examples/cases`, plus 79 unit and example checks for resolution, batched lookups, limits, the local folder store, the STIX id format and STIX spec validation.
+**How to check it.** From the repo root, run `python -m pytest validator`. All 338 tests pass:
+- 21 in `validator/test_validator.py`: the original profile and envelope tests, plus the CLI tests.
+- 302 in `validator/test_cases.py`: 222 case runs across the 63 folders in `examples/cases`, plus 80 unit and example checks for resolution, batched lookups, limits, the local folder store, the STIX id format and STIX spec validation.
 - 15 in `validator/test_public_api.py`: `last_matches`, the rule matching helpers, the ids and rule failures in error details, the error links, and the template `name` and `description`.
 
 Legend: **Done** means it works as described and has at least one test. **Open** means it is not built yet.

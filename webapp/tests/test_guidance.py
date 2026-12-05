@@ -161,3 +161,15 @@ def test_profile_and_input_errors():
     assert bad_profile['status'] == 'profile_error' and bad_profile['messages']
     assert service.validate({}, '{not json')['status'] == 'input_error'
     assert service.validate({}, '"a string"')['status'] == 'input_error'
+
+
+def test_report_missing_objects_gets_a_working_fix():
+    profile = load_json(service.REPO_ROOT / 'examples/profiles/basic_incident_schema.json')
+    doc = load_json(service.REPO_ROOT / 'examples/stix/incident_ransom_report.json')
+    report = next(o for o in doc['objects'] if o['type'] == 'report')
+    report['object_refs'] = [r for r in report['object_refs'] if not r.startswith('identity--')]
+    result = service.validate(profile, doc)
+    err = next(e for e in result['errors'] if e['error_type'] == 'missing_embedded')
+    fix = err['guidance']['fixes'][0]
+    assert 'missing reference' in fix['label']
+    assert service.preview(profile, doc, fix['operations'])['result']['status'] == 'pass'

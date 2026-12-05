@@ -26,6 +26,8 @@ from stix2validator import ValidationOptions, validate_instance
 from stix2validator import validator as _s2v
 
 CORE_SCHEMA_URL = "https://raw.githubusercontent.com/oasis-open/cti-stix2-json-schemas/stix2.1/schemas/"
+# Some published extension schemas refer to the core schemas with http:// instead of https://.
+CORE_SCHEMA_URLS = (CORE_SCHEMA_URL, "http://" + CORE_SCHEMA_URL[len("https://"):])
 _BUNDLED_SCHEMAS = Path(_s2v.__file__).resolve().parent / "schemas-2.1" / "schemas"
 
 
@@ -33,10 +35,11 @@ def _local_schema_for(uri: str, schema_dir: Optional[str]) -> Optional[Path]:
     """Return a local file for a schema URL, or None to let stix2-validator fetch it."""
     if not uri.startswith(("http://", "https://")):
         return None
-    if uri.startswith(CORE_SCHEMA_URL):
-        local = _BUNDLED_SCHEMAS / uri[len(CORE_SCHEMA_URL):]
-        if local.is_file():
-            return local
+    for core in CORE_SCHEMA_URLS:
+        if uri.startswith(core):
+            local = _BUNDLED_SCHEMAS / uri[len(core):]
+            if local.is_file():
+                return local
     if schema_dir:
         name = uri.rsplit("/", 1)[-1]
         if name.endswith(".json"):
@@ -119,7 +122,10 @@ class SpecValidator:
             if not path.is_dir():
                 raise ValueError(f"Extension schema folder not found: {path}")
             self.extension_dir = str(path.resolve())
-        self.options = ValidationOptions(version="2.1", schema_dir=self.extension_dir, silent=True)
+        # Permissive: custom properties (x_...) and custom object types are allowed, as STIX 2.1
+        # allows them, so content such as MITRE ATT&CK (x_mitre_...) loads as published.
+        self.options = ValidationOptions(version="2.1", schema_dir=self.extension_dir, silent=True,
+                                         strict=False, strict_types=False, strict_properties=False)
 
     def validate_object(self, obj: Dict[str, Any]) -> List[SpecViolation]:
         stix_id = obj.get("id") if isinstance(obj, dict) else None

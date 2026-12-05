@@ -535,6 +535,33 @@ def test_spec_validation_is_offline(monkeypatch):
         load_json(ROOT_DIR / "examples" / "stix" / "incident_ransom_report.json")["objects"]) == []
 
 
+def test_spec_validation_resolves_http_core_schema_urls_locally(tmp_path, monkeypatch):
+    # an extension schema that refers to the core schemas with http:// still validates offline
+    import requests
+    import stix2validator.validator as s2v
+
+    def no_network(*args, **kwargs):
+        raise AssertionError(f"network access attempted: {args}")
+
+    monkeypatch.setattr(requests, "get", no_network)
+    monkeypatch.setattr(s2v.requests, "get", no_network)
+    monkeypatch.setattr(s2v, "_HTTP_SCHEMAS", {})
+    monkeypatch.setattr(s2v, "_FILE_SCHEMAS", {})
+    monkeypatch.setattr(s2v, "_PATCHED_SCHEMAS", {})
+    ext_id = "extension-definition--" + UUID
+    core = "http://raw.githubusercontent.com/oasis-open/cti-stix2-json-schemas/stix2.1/schemas/"
+    (tmp_path / f"{ext_id}.json").write_text(json.dumps({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "allOf": [{"$ref": core + "common/core.json"},
+                  {"properties": {"x_level": {"type": "integer"}}, "required": ["x_level"]}]}), encoding="utf-8")
+    obj = {"type": "x-thing", "spec_version": "2.1", "id": "x-thing--" + UUID,
+           "created": "2026-01-01T00:00:00.000Z", "modified": "2026-01-01T00:00:00.000Z",
+           "extensions": {ext_id: {"extension_type": "new-sdo"}}, "x_level": 2, "x_other": "kept"}
+    assert SpecValidator(tmp_path).validate_object(obj) == []
+    bad = dict(obj, x_level="high")
+    assert len(SpecValidator(tmp_path).validate_object(bad)) == 1
+
+
 def test_spec_validation_reports_unprocessable_objects():
     violations = SpecValidator().validate_object({"id": "identity--" + UUID})
     assert len(violations) == 1

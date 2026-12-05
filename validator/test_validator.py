@@ -66,6 +66,21 @@ def test_basic_incident_schema_incident_ransom_report():
     )
 
 
+def test_basic_incident_schema_report_must_list_every_object():
+    """The report's object_refs must list every other object, relationships included."""
+    validator = _get_validator('basic_incident_schema.json')
+    doc = load_json(STIX_DIR / 'incident_ransom_report.json')
+    report = next(o for o in doc['objects'] if o['type'] == 'report')
+    left_out = [r for r in report['object_refs'] if r.startswith(('relationship--', 'task--'))][:2]
+    report['object_refs'] = [r for r in report['object_refs'] if r not in left_out]
+
+    errors = validator.validate_stix_document(doc)
+
+    assert [(e.error_type, e.rule_name, e.stix_id) for e in errors] == [
+        ('missing_embedded', 'report lists every object', report['id'])]
+    assert sorted(errors[0].missing_values) == sorted(left_out)
+
+
 def test_basic_incident_schema_observed_data_report():
     """Test basic_incident_schema against observed_data_report.json - should be rejected."""
     validator = _get_validator('basic_incident_schema.json')

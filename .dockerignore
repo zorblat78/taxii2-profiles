@@ -1,0 +1,14 @@
+# Only what the image needs is copied (see Dockerfile); keep the build context small and clean.
+.git
+.gitignore
+**/__pycache__
+**/*.pyc
+.pytest_cache
+**/.pytest_cache
+**/tests
+validator/test_*.py
+examples/cases
+docs
+Dockerfile
+.dockerignore
+docker/test_*.py

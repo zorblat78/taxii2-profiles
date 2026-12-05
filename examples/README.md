@@ -2,7 +2,7 @@
 
 There are two kinds of examples.
 
-- `profiles/` and `stix/` hold realistic templates and envelopes (a ransomware incident and a set of sightings). `mapping.md` lists which envelope each profile should accept, and `validator/test_validator.py` checks them.
+- `profiles/` and `stix/` hold realistic templates and envelopes (a ransomware incident and a set of sightings). `mapping.md` lists which envelope each profile should accept, and `validator/test_validator.py` checks them. The three profiles also have a `question_order` and rule `description`s for the web app's guided builder; the sighting profile's report has a catch-all id_map rule so it can be listed there.
 - `cases/` holds small, focused cases, one folder per feature. Each folder has a template (`profile.json`, or several `profile_*.json`), the envelopes to check, and an `expected.json` that says whether each envelope should be accepted or rejected and which errors are expected. `validator/test_cases.py` runs every folder automatically, so adding a folder adds tests.
 
 Case ids match the rows in `docs/validator-plan.md`: T template loading, L type limits, R id_map rules, P property rules, X relationship rules, U `resolve_external` and `unresolved_object_behavior`, D resolution depth and object limits, E embedded references, V input shapes.

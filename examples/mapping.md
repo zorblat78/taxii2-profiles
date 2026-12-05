@@ -4,7 +4,8 @@ and are listed in examples/README.md.
 
 basic_incident_schema.json:
     incident_ransom_no_report.json: reject (missing report)
-    incident_ransom_report.json: accepted
+    incident_ransom_report.json: accepted (its report lists every other object)
+    incident_ransom_report.json with objects left out of the report: reject (missing_embedded)
     observed_data_report: reject (missing incident, identity and impact)
 
 basic_incident_schema_no_report.json:

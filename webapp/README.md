@@ -21,14 +21,75 @@ Then open http://127.0.0.1:5000.
 |---|---|
 | `--profiles DIR` | Required. Folder of profile (template) files. Every `*.json` file is a profile, offered in the GUI by its `name` if it has one, otherwise by its file name without `.json`. When a profile is selected its `description`, if any, is shown under the list. Two profiles with the same name are told apart by file name. Profiles are read and checked once at startup; one that fails is listed as not valid (with the reason) and cannot be chosen. Restart the service to pick up changes. |
 | `--host`, `--port` | Where to listen. Default `127.0.0.1:5000`. |
+| `--schema FILE` | Template schema the profiles are checked against. Default: `schema.json` in the repository. |
+| `--extensions DIR` | Folder of STIX extension definitions used by the STIX 2.1 check. Default: `extensions/` in the repository. |
+| `--store-dir DIR` | Folder of `<STIX id>.json` files used when a profile sets `resolve_external`. Default: none. |
+| `--max-depth N` | Levels of references followed when looking objects up in the store. Default: 1, as in the library. ATT&CK objects refer to MITRE's identity and marking definition, so 2 resolves those as well. |
 | `--max-objects N` | Most objects (submission plus looked-up objects) analyzed per check. Default: no limit. |
-| `--store-dir DIR` | Folder of `<STIX id>.json` files used when a profile sets `resolve_external`. |
 | `--no-stix-validation` | Skip the STIX 2.1 specification check. |
+| `--max-upload-mb N` | Largest request accepted, in MB. Default: 10. |
+| `--samples DIR` / `--no-samples` | Folder of sample submissions offered in the GUI (default `examples/stix`), or none. |
+| `--debug` | Run Flask's debugger and reloader. For local development only, with `--server flask`. |
+| `--server flask\|waitress` | `flask` (default) is Flask's development server. `waitress` is a production WSGI server and is what the container uses. |
+| `--threads N` | Worker threads for `--server waitress`. Default: 4. |
 
-STIX extension schemas are read from `extensions/` and the template schema from `schema.json`.
-Uploads are limited to 10 MB (`MAX_UPLOAD_BYTES` environment variable). The built-in Flask server is
-for local use; put it behind a production WSGI server (for example waitress or gunicorn with
-`webapp.app:create_app(...)`) before exposing it.
+Every setting is a command line argument; the app reads no environment variables. The same
+settings are keyword arguments of `create_app(...)`, for use with another WSGI server.
+
+## Running in a container
+
+The `Dockerfile` at the repository root builds an image (about 39 MB compressed) whose runtime is
+Google's distroless Python image (`gcr.io/distroless/python3-debian13:nonroot`): no shell, no
+package manager, running as a non-root user. It serves with waitress on port 8080. Three build
+stages feed it, and only their reduced output is copied into the runtime image:
+
+| Stage | Does | Copied into the image |
+|---|---|---|
+| `deps` (`python:3.13-slim`) | Installs the runtime dependencies (no pytest). | `/deps` |
+| `data` (`python:3.13`, which has git) | Downloads MITRE ATT&CK enterprise, ICS and mobile bundles from [attack-stix-data](https://github.com/mitre-attack/attack-stix-data) and writes each object, unchanged, to its own `<STIX id>.json` file, the object store layout. Sparsely fetches `extension-definition-specifications` from [cti-stix-common-objects](https://github.com/oasis-open/cti-stix-common-objects) at a fixed commit and copies its `.json` files, unchanged and in their folders, leaving out the `examples` folders. Documents, icons, scripts, examples and the bulk bundles stay in this stage. Folders of the repository's `extensions/` replace downloaded folders with the same name. | `/app/cache` (31,796 files, about 50 MB, for ATT&CK 20.1), `/app/extensions` (51 files) |
+| runtime (distroless) | | plus the validator, the web app, `schema.json`, the example profiles and samples |
+
+The data stage is done by `docker/build_data.py` (tests in `docker/test_build_data.py`). Nothing in
+the STIX content or schemas is changed. ATT&CK objects keep their `x_mitre_...` properties and
+custom object types: the STIX check is permissive about custom content, as STIX 2.1 allows it. Some
+downloaded schemas refer to the core STIX schemas with `http://` URLs; the validator serves those
+from stix2-validator's bundled copies, like the `https://` ones, so the check never needs the
+network. Known upstream problems: `stix-1x/stix1x-archive-file.json` is not valid JSON, and the PAP
+schema has a broken internal `$ref` (`#/definitions/pap_white`), so objects using those fail the
+STIX check until they are fixed upstream.
+
+Build arguments: `ATTACK_VERSION` (default `20.1`; another release such as `19.2`, `latest`, or
+`none` for an empty cache) and `EXTENSION_REF` (the cti-stix-common-objects commit). The build needs
+network access to github.com and raw.githubusercontent.com; the running container needs none.
+
+```bash
+docker build -t stix-checker .
+docker build --build-arg ATTACK_VERSION=19.2 -t stix-checker:attack-19.2 .
+docker run --rm -p 8080:8080 stix-checker                     # example profiles
+docker run --rm -p 8080:8080 -v "$PWD/my-profiles:/profiles:ro" stix-checker \
+    --profiles /profiles --store-dir /app/cache --max-depth 2 --max-objects 5000 --no-samples
+```
+
+The image's entrypoint is `python3 -m webapp.app --server waitress --host 0.0.0.0 --port 8080`, and
+its default arguments are `--profiles /app/examples/profiles --store-dir /app/cache`. Anything after
+the image name replaces those defaults and is added to the entrypoint's arguments, so `--profiles`
+(and `--store-dir`, to use the ATT&CK cache) must be given again, and a later `--port` or `--host`
+overrides the entrypoint's. The cache is used only by profiles that set `resolve_external`. There is
+no shell in the image, so a deployment that keeps settings in variables fills them in where it
+starts the container, for example in Docker Compose (which substitutes `${...}` itself):
+
+```yaml
+services:
+  checker:
+    image: stix-checker
+    ports: ["8080:8080"]
+    volumes: ["./profiles:/profiles:ro"]
+    command: ["--profiles", "/profiles", "--store-dir", "/app/cache", "--max-depth", "2",
+              "--max-objects", "${MAX_OBJECTS:-5000}"]
+```
+
+or `args:` in a Kubernetes container spec. The image has a health check that calls `/api/profiles`.
+Put it behind a TLS-terminating proxy before exposing it.
 
 ## Using it
 
@@ -42,6 +103,76 @@ right, where every object an error is about is highlighted. Each fix button open
 lists every object that would be added, changed or removed (with a diff), and re-checks the changed
 submission so you can see what problems would remain. **Apply** makes the change (it can be undone),
 **Download changed file** saves it. Any object can also be edited by hand.
+
+Above the problems, a **diagram** draws the submission as a node-link graph: objects are nodes with
+their STIX type icon, relationships and embedded references (for example an incident's impact_refs,
+a sighting's sighting_of_ref) are arrows. Objects an error is about get a red ring, and
+relationships an error is about are drawn red. Clicking a node or relationship shows it in the
+object list. Reports' `object_refs` are hidden by default because a report usually lists
+everything; a checkbox shows them. The diagram is redrawn after every check and every applied fix.
+
+## Building a submission from questions
+
+A profile with a `question_order` can also be built from answers instead of checked. When such a
+profile is chosen, **Build a submission from questions** opens a wizard. After a check, **Answer
+remaining questions** opens the same wizard for the submission in the box.
+
+`question_order` lists `{"id", "type"}` pairs. Each pair names an id_map rule: the first rule of that
+type whose `ids` holds the id, the same first-match-wins order the validator uses. Each becomes one
+step of the wizard, in the listed order, with the rule's `description` shown as help.
+
+- **What is asked.** Only what STIX or the profile requires: STIX-required properties (read from the
+  STIX 2.1 schemas bundled with stix2-validator, and the extension schemas for types an extension
+  defines, such as impact), the rule's `property_rules`, and the required fields of its
+  `required_extensions`. A single allowed value is filled in without asking (for example an impact's
+  `impact_category` and its `<category>-ext` fields follow from the rule). `type`, `id`,
+  `spec_version`, `created` and `modified` are generated, and references are left to the linker.
+  A property that uses an open vocabulary (STIX 2.1's, from stix2-validator, or one an extension
+  schema defines, such as the incident `investigation_status`) offers its values in an optional
+  dropdown with autocomplete; any other value can still be typed.
+- **How many.** Each step starts with the rule's `min_count` objects. Rules with `min_count` 0 start
+  empty behind **Add more**, and **Add another** stops at `max_count`.
+- **Who you are and the marking.** When the profile requires `created_by_ref` (an embedded reference
+  rule that is not optional, or a property rule), the wizard opens with **Who are you?**. The answer
+  is an identity matching the rule the reference targets, and that step is moved to the front. When
+  it requires `object_marking_refs`, the next step is the marking (TLP). Every object the wizard
+  creates gets both; any object can be marked as not created by you.
+- **Linking.** Relationship rules are applied first (every pair for `full` coverage, the fewest
+  relationships that satisfy `covered`, nothing for `partial`), then embedded references (including
+  paths through extensions), then references STIX requires that no rule fills, such as a report's
+  `object_refs` or a sighting's `sighting_of_ref`. A link with one possible target is made without
+  asking. A real choice becomes a link question on the review, with a default picked; questions with
+  the same choices can be set all at once, and after changing one the rest of its group can follow.
+- **Uploaded content.** Objects the upload already has count toward each rule, so only the
+  remainder is asked. An uploaded object that matches no rule of its type gets a **which rule is this
+  meant to match?** step; choosing a rule asks for what the object is missing.
+- **Where it stops.** The wizard ends when the listed questions are answered. Rules that are not in
+  `question_order` are never asked, because some profiles expect that content as plain STIX. Errors
+  for them are listed on the review under **Supply as STIX**.
+- **When it rebuilds.** The diagram and the review are rebuilt on **Next**, **Add another** and
+  **Apply link choices**, not while typing. Link choices on the review (including "Set all to" and
+  "Use this for the remaining") take effect when applied.
+- **Review.** Every change is shown before it is used: the new objects, each changed uploaded object
+  with a diff (and a new `modified` timestamp), the check result and the diagram. **Use this
+  submission** puts it in the submission box and checks it; **Download** saves it.
+
+Generated ids stay the same for the same answers during one wizard session (the browser keeps a
+seed), so link answers stay attached to the right objects. SCO ids are the deterministic UUIDv5 ids
+STIX defines, computed with the `stix2` library.
+
+The API is stateless: the browser sends every answer each time.
+
+- `POST /api/build/plan` with `{profile, document?, answers?, seed?, timestamp?}` returns the steps.
+  A slot step lists its `fields` (`path`, `kind`, `options`, `default`, `help`, ...) and the current
+  `instances`.
+- `POST /api/build/generate` with the same body also returns `links` (link questions), `problems`
+  (answers that could not be used), `changes`, the new `document` and its validation `result`, with
+  `supply_as_stix: true` on errors for rules that are not asked.
+
+`answers` is `{"instances": {step key: [{field path: value}, ...]}, "marking": "green",
+"rule_choice": {stix id: rule name}, "fixes": {stix id: {field path: value}}, "links": {question
+key: id or [ids]}}`. Problems with `question_order` (an entry that names no rule, or a pair listed
+twice) are shown with the profile as warnings; those entries are skipped.
 
 ## Guidance per error type
 
@@ -75,13 +206,19 @@ STIX 2.1 requires for a new version. The envelope or bundle around the objects i
 |---|---|
 | `app.py` | Flask routes and the command line. |
 | `profiles.py` | Reads and checks the profile folder. |
-| `service.py` | Validation and fix preview, independent of Flask. |
+| `service.py` | Validation, fix preview and the guided builder's requests, independent of Flask. |
+| `builder.py` | The guided builder: steps from `question_order`, objects from answers, and the linker. |
+| `stixschema.py` | The properties STIX (and extension schemas) require of each type, as wizard fields. |
 | `guidance.py` | One guidance builder per error type. |
 | `explain.py` | Why an object fails a property rule, and values that would make it pass. |
 | `introspect.py` | Thin adapter over the validator's rule matching helpers (see below). |
 | `fixes.py` | Applies fix operations and describes the changes. |
 | `documents.py` | Envelope, bundle and list handling. |
 | `templates/`, `static/` | The GUI: plain HTML, CSS and JavaScript, no build step. |
+| `static/diagram.js` | Draws the diagrams with the OASIS visualizer and marks objects that have problems. |
+| `static/builder.js` | The guided builder wizard. |
+| `static/stix2viz/` | Third-party, unmodified: see "Diagram credits" below. |
+| `static/stix2viz-define.js` | Lets the unmodified `stix2viz.js` (an AMD module) load from a plain `<script>` tag. |
 
 ## What the app uses from the library
 
@@ -98,7 +235,12 @@ validator enforces.
 - Suggestions look at the objects in the submission. Objects the validator resolves from a store
   (`resolve_external`) are validated but not offered as candidates.
 - Fixes never invent content: where new data is needed (a new object, an external id), the guidance
-  says what is needed and the object can be edited by hand.
+  says what is needed and the object can be edited by hand. The guided builder asks for it instead.
+- The builder asks only required fields, with the rule `description` as the only question text.
+  Optional properties are added afterwards by editing the objects. A field whose value is a nested
+  object that no rule describes (for example an impact's `impacted_entity_counts`) is not asked.
+- The type of an extension-defined object (impact, event, task) is taken from its extension
+  schema's title, the convention the incident extension schemas follow.
 
 ## Tests
 
@@ -110,3 +252,21 @@ The tests run every case in `examples/cases` that needs no cache folder through 
 cases must pass, reject cases must report the expected error types with guidance, every offered fix
 must preview cleanly, and for 23 of them a single suggested fix must make the submission pass. They
 also cover the fix operations and the HTTP API, including the profile folder.
+
+`test_builder.py` covers the guided builder: for every example profile, accepting the defaults (and
+typing a value where there is none) builds a submission that passes; link answers, the author and
+marking steps, partial uploads and "supply as STIX" errors are covered too. `test_wizard_ui.py` runs
+the wizard in a real browser with Playwright (from scratch and from an upload); it is skipped when
+Playwright or a browser is not installed.
+
+## Diagram credits
+
+The diagram uses the OASIS STIX visualizer,
+[oasis-open/cti-stix-visualization](https://github.com/oasis-open/cti-stix-visualization)
+(commit `ac8d5ba`, April 2025), copyright (c) 2016 OASIS Open, under the BSD 3-Clause license. Its
+`stix2viz.js`, its STIX type icons and its bundled build of
+[vis-network](https://visjs.github.io/vis-network/) (copyright Almende B.V. and visjs contributors,
+dual licensed Apache-2.0 or MIT, notice kept at the top of `vis-network.min.js`) are copied unchanged
+into `static/stix2viz/`, with the OASIS license in `static/stix2viz/LICENSE`. The app only passes it
+a configuration (icon folder, impact labels, optional report edges) and colors the nodes and edges
+that have problems.

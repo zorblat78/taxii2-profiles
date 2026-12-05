@@ -35,14 +35,51 @@
 
     <div class="controls">
       <button id="check" class="primary">Check submission</button>
+      <button id="build-new" hidden title="Answer the profile's questions to build a submission that meets it">Build a submission from questions</button>
       <span class="spacer"></span>
       <button id="undo" hidden>Undo last fix</button>
       <button id="download" hidden>Download submission</button>
     </div>
   </section>
 
+  <section id="wizard" class="wizard" hidden>
+    <div class="wizard-head">
+      <h2 id="wizard-title">Build a submission</h2>
+      <button id="wizard-close">Close</button>
+    </div>
+    <ol id="wizard-progress" class="wizard-progress"></ol>
+    <div class="wizard-grid">
+      <div>
+        <div id="wizard-step" class="wizard-step"></div>
+        <p id="wizard-error" class="error-text" hidden></p>
+        <div class="controls">
+          <button id="wizard-back">Back</button>
+          <button id="wizard-next" class="primary">Next</button>
+        </div>
+      </div>
+      <div class="diagram-box">
+        <div class="diagram-head">
+          <h2>What you are building</h2>
+          <label class="hint"><input type="checkbox" id="wizard-diagram-report-refs"> Show what reports list</label>
+        </div>
+        <div id="wizard-diagram"></div>
+        <p id="wizard-diagram-note" class="hint" hidden></p>
+      </div>
+    </div>
+  </section>
+
   <section id="result" hidden>
     <div id="banner"></div>
+    <details id="diagram-box" class="diagram-box" open>
+      <summary><h2>Diagram</h2></summary>
+      <div class="diagram-head">
+        <span class="hint">Objects with a problem have a red ring, relationships with a problem are red. Click an object to show it in the list. Drag to move, scroll to zoom.</span>
+        <label class="hint"><input type="checkbox" id="diagram-report-refs"> Show what reports list (object_refs)</label>
+      </div>
+      <div id="diagram"></div>
+      <p id="diagram-note" class="hint" hidden></p>
+      <p class="credit">Diagram drawn with <a href="https://github.com/oasis-open/cti-stix-visualization" target="_blank" rel="noopener">OASIS cti-stix-visualization</a> (BSD-3-Clause) and <a href="https://visjs.github.io/vis-network/" target="_blank" rel="noopener">vis-network</a>.</p>
+    </details>
     <div class="result-grid">
       <div id="errors"></div>
       <div id="objects-panel">
@@ -74,6 +111,11 @@
   </div>
 </dialog>
 
+<script src="{{ url_for('static', filename='stix2viz/vis-network.min.js') }}"></script>
+<script src="{{ url_for('static', filename='stix2viz-define.js') }}"></script>
+<script src="{{ url_for('static', filename='stix2viz/stix2viz.js') }}"></script>
+<script src="{{ url_for('static', filename='diagram.js') }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='builder.js') }}"></script>
 </body>
 </html>

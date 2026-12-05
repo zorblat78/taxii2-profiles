@@ -1,3 +1,4 @@
+from pathlib import Path
 import json
 import shutil
 
@@ -95,6 +96,23 @@ def test_samples_and_page(client):
     assert page.status_code == 200 and b'id="profile"' in page.data
 
 
+def test_diagram_assets_are_served(client):
+    page = client.get('/').data.decode()
+    assets = ['stix2viz/vis-network.min.js', 'stix2viz-define.js', 'stix2viz/stix2viz.js', 'diagram.js']
+    positions = [page.index('/static/' + a) for a in assets]
+    assert positions == sorted(positions), 'scripts must load in this order'
+    assert page.index('/static/diagram.js') < page.index('/static/app.js')
+    assert 'id="diagram"' in page and 'cti-stix-visualization' in page
+    for path in assets + ['stix2viz/icons/stix2_incident_icon_tiny_round_v1.png',
+                          'stix2viz/icons/stix2_impact_icon_tiny_round_v1.PNG',
+                          'stix2viz/icons/stix2_custom_object_icon_tiny_round_v1.svg']:
+        resp = client.get('/static/' + path)
+        assert resp.status_code == 200, path
+        resp.close()
+    licence = (Path(__file__).resolve().parent.parent / 'static' / 'stix2viz' / 'LICENSE').read_text()
+    assert 'OASIS Open' in licence
+
+
 def test_bad_request_body(client):
     assert client.post('/api/validate', data='nope', content_type='text/plain').status_code == 400
 
@@ -104,3 +122,99 @@ def test_startup_arguments(tmp_path, capsys):
     assert 'Profile folder not found' in capsys.readouterr().err
     with pytest.raises(ValueError):
         create_app(tmp_path, store_dir=tmp_path / 'missing')
+
+
+def test_settings_come_from_arguments_not_the_environment(profile_dir, monkeypatch):
+    for name, value in {'MAX_OBJECTS': '1', 'MAX_UPLOAD_BYTES': '10', 'TEMPLATE_SCHEMA': '/missing.json',
+                        'EXTENSION_DIR': '/missing', 'STORE_DIR': '/missing', 'FLASK_DEBUG': '1'}.items():
+        monkeypatch.setenv(name, value)
+    client = create_app(profile_dir).test_client()
+    resp = client.post('/api/validate', json={'profile': 'basic_incident_schema',
+                                              'document': sample('incident_ransom_report.json')})
+    assert resp.status_code == 200 and resp.get_json()['status'] == 'pass'
+
+    limited = create_app(profile_dir, max_objects=1, max_upload_bytes=2000).test_client()
+    result = limited.post('/api/validate', json={'profile': 'sighting', 'document': '[]'}).get_json()
+    assert result['status'] in ('fail', 'input_error')
+    big = limited.post('/api/validate', json={'profile': 'sighting', 'document': sample('observed_data_report.json')})
+    assert big.status_code == 413
+    small = create_app(profile_dir, max_objects=1).test_client()
+    result = small.post('/api/validate', json={'profile': 'sighting',
+                                               'document': sample('observed_data_report.json')}).get_json()
+    assert [e['error_type'] for e in result['errors']] == ['object_limit_exceeded']
+
+
+def test_schema_extensions_and_samples_arguments(tmp_path):
+    schema = json.loads((service.REPO_ROOT / 'schema.json').read_text(encoding='utf-8'))
+    schema['properties']['name']['maxLength'] = 5
+    (tmp_path / 'schema.json').write_text(json.dumps(schema), encoding='utf-8')
+    profiles = tmp_path / 'profiles'
+    profiles.mkdir()
+    (profiles / 'short.json').write_text('{"name": "Short", "object_limits": {}}', encoding='utf-8')
+    (profiles / 'long.json').write_text('{"name": "A long name", "object_limits": {}}', encoding='utf-8')
+    samples = tmp_path / 'samples'
+    samples.mkdir()
+    (samples / 'one.json').write_text('[]', encoding='utf-8')
+
+    client = create_app(profiles, schema_path=tmp_path / 'schema.json', extension_dir=service.REPO_ROOT / 'extensions',
+                        samples_dir=samples).test_client()
+    valid = {p['name']: p['valid'] for p in client.get('/api/profiles').get_json()['profiles']}
+    assert valid == {'long': False, 'short': True}
+    assert client.get('/api/examples').get_json() == ['one.json']
+    assert create_app(profiles, samples_dir=None).test_client().get('/api/examples').get_json() == []
+
+
+def test_command_line_arguments_reach_the_app(profile_dir, tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def fake_run(self, host=None, port=None, debug=None, **kwargs):
+        seen.update(app=self, host=host, port=port, debug=debug)
+
+    monkeypatch.setattr('flask.Flask.run', fake_run)
+    store = tmp_path / 'store'
+    store.mkdir()
+    assert main(['--profiles', str(profile_dir), '--host', '0.0.0.0', '--port', '8080', '--debug',
+                 '--max-upload-mb', '1', '--no-samples', '--store-dir', str(store),
+                 '--schema', str(service.REPO_ROOT / 'schema.json'),
+                 '--extensions', str(service.REPO_ROOT / 'extensions')]) == 0
+    assert (seen['host'], seen['port'], seen['debug']) == ('0.0.0.0', 8080, True)
+    assert seen['app'].config['MAX_CONTENT_LENGTH'] == 1024 * 1024
+    assert seen['app'].test_client().get('/api/examples').get_json() == []
+    assert seen['app'].config['PROFILES'].validator_options['store_dir'] == str(store)
+
+    for args, message in [(['--schema', str(tmp_path / 'nope.json')], 'Template schema file not found'),
+                          (['--extensions', str(tmp_path / 'nope')], 'Extension folder not found'),
+                          (['--samples', str(tmp_path / 'nope')], 'Samples folder not found'),
+                          (['--max-objects', '0'], '--max-objects must be 1 or more')]:
+        assert main(['--profiles', str(profile_dir)] + args) == 2
+        assert message in capsys.readouterr().err
+
+
+def test_waitress_server_option(profile_dir, monkeypatch, capsys):
+    import waitress
+    seen = {}
+    monkeypatch.setattr(waitress, 'serve', lambda app, host, port, threads: seen.update(host=host, port=port, threads=threads))
+    assert main(['--profiles', str(profile_dir), '--server', 'waitress', '--host', '0.0.0.0', '--port', '8080',
+                 '--threads', '8']) == 0
+    assert seen == {'host': '0.0.0.0', 'port': 8080, 'threads': 8}
+    for args in (['--server', 'waitress', '--debug'], ['--threads', '0']):
+        with pytest.raises(SystemExit):
+            main(['--profiles', str(profile_dir)] + args)
+
+
+def test_dockerfile_uses_a_distroless_runtime_and_arguments_only():
+    text = (service.REPO_ROOT / 'Dockerfile').read_text(encoding='utf-8')
+    stages = [line.split()[1] for line in text.splitlines() if line.startswith('FROM ')]
+    assert stages[-1].startswith('gcr.io/distroless/python3-'), stages
+    assert 'USER nonroot' in text
+    entry = next(line for line in text.splitlines() if line.startswith('ENTRYPOINT'))
+    assert json.loads(entry[len('ENTRYPOINT'):].strip())[:3] == ['python3', '-m', 'webapp.app']
+
+
+def test_max_depth_reaches_the_validator(profile_dir, capsys):
+    app = create_app(profile_dir, max_depth=3)
+    assert app.config['PROFILES'].validator_options['max_depth'] == 3
+    assert service.build_validator({'object_limits': {}}, {'max_depth': 3}).max_depth == 3
+    assert service.build_validator({'object_limits': {}}, {}).max_depth == 1
+    assert main(['--profiles', str(profile_dir), '--max-depth', '-1']) == 2
+    assert '--max-depth must be 0 or more' in capsys.readouterr().err

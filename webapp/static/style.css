@@ -37,6 +37,13 @@ button:disabled { opacity: .5; cursor: default; }
 .banner ul { margin: 6px 0 0; color: var(--text); }
 .banner .note { color: var(--text); margin-top: 4px; font-size: 13px; }
 
+.diagram-box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; }
+.diagram-box > summary { cursor: pointer; }
+.diagram-box > summary h2 { display: inline; }
+.diagram-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0; }
+#diagram { height: 520px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.credit { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.credit a { color: var(--muted); }
 .result-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .error-card { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--fail); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
 .error-type { font-weight: 600; color: var(--fail); display: flex; justify-content: space-between; gap: 8px; }
@@ -81,7 +88,39 @@ dialog textarea { height: 50vh; }
 .hint { color: var(--muted); font-size: 13px; }
 .error-text { color: var(--fail); }
 
+/* guided builder */
+.wizard { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+.wizard-head { display: flex; justify-content: space-between; align-items: center; }
+.wizard-progress { display: flex; flex-wrap: wrap; gap: 4px 6px; list-style: none; padding: 0; margin: 10px 0; font-size: 12px; }
+.wizard-progress li { padding: 2px 8px; border-radius: 10px; background: #eef1f5; color: var(--muted); cursor: pointer; }
+.wizard-progress li.done { background: var(--pass-bg); color: var(--pass); }
+.wizard-progress li.current { background: var(--accent); color: #fff; }
+.wizard-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+#wizard-diagram { height: 420px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.wizard-step h3 { font-size: 17px; margin: 4px 0; }
+.wizard-step .step-help { color: var(--muted); margin: 0 0 10px; }
+.instance { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.instance legend { font-weight: 600; padding: 0 4px; }
+.field { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 12px; margin: 6px 0; align-items: start; }
+.field > label { font-weight: 500; padding-top: 4px; overflow-wrap: anywhere; }
+.field .help { grid-column: 2; font-size: 12px; color: var(--muted); }
+.field input[type=text], .field input[type=number], .field select, .field textarea { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; }
+.field textarea { height: 70px; font-family: inherit; font-size: 14px; }
+.field.missing input, .field.missing select, .field.missing textarea { border-color: var(--fail); background: var(--fail-bg); }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.sub-item { border-left: 3px solid var(--line); padding-left: 8px; margin: 4px 0; }
+.existing { background: var(--pass-bg); border-radius: 6px; padding: 6px 10px; font-size: 13px; }
+.link-group { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.link-group .bulk { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.chip { background: #eef1f5; border-radius: 10px; padding: 1px 4px 1px 10px; font-size: 13px; }
+.chip button { border: 0; background: none; padding: 0 4px; cursor: pointer; }
+.chip-entry { display: flex; gap: 6px; }
+.stix-later { border-left: 4px solid var(--warn); background: var(--warn-bg); padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+
 @media (max-width: 900px) {
+  .wizard-grid, .field { grid-template-columns: 1fr; }
+  .field .help { grid-column: 1; }
   .result-grid { grid-template-columns: 1fr; }
   #objects-panel { position: static; max-height: none; }
 }

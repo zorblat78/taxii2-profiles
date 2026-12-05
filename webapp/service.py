@@ -7,7 +7,6 @@ directly as well as through HTTP.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -25,20 +24,20 @@ from . import guidance  # noqa: E402
 from .documents import get_objects  # noqa: E402
 from .fixes import apply_operations, FixError  # noqa: E402
 
-SCHEMA_PATH = Path(os.environ.get('TEMPLATE_SCHEMA', REPO_ROOT / 'schema.json'))
-EXTENSION_DIR = Path(os.environ.get('EXTENSION_DIR', REPO_ROOT / 'extensions'))
-STORE_DIR = os.environ.get('STORE_DIR') or None           # optional folder of <STIX id>.json files
-MAX_OBJECTS = int(os.environ['MAX_OBJECTS']) if os.environ.get('MAX_OBJECTS') else None
+# Defaults when the caller passes no setting. Settings come only from the caller (the command line
+# in app.py), never from environment variables.
+DEFAULT_SCHEMA_PATH = REPO_ROOT / 'schema.json'
+DEFAULT_EXTENSION_DIR = REPO_ROOT / 'extensions'
 
-_schema_cache: Optional[Dict[str, Any]] = None
+_schema_cache: Dict[Path, Dict[str, Any]] = {}
 
 
-def _schema() -> Dict[str, Any]:
-    global _schema_cache
-    if _schema_cache is None:
-        with open(SCHEMA_PATH, 'r', encoding='utf-8') as fh:
-            _schema_cache = json.load(fh)
-    return _schema_cache
+def _schema(path: Optional[str | Path] = None) -> Dict[str, Any]:
+    key = Path(path or DEFAULT_SCHEMA_PATH).resolve()
+    if key not in _schema_cache:
+        with open(key, 'r', encoding='utf-8') as fh:
+            _schema_cache[key] = json.load(fh)
+    return _schema_cache[key]
 
 
 class InputError(ValueError):
@@ -65,17 +64,22 @@ def parse_json(text_or_value: Any, which: str) -> Any:
 
 
 def build_validator(profile: Any, options: Optional[Dict[str, Any]] = None) -> STIXTemplateValidator:
-    """Raises InputError for a profile the validator rejects."""
+    """Raises InputError for a profile the validator rejects.
+
+    options (all optional): schema_path, extension_dir, store_dir, max_depth, max_objects, stix_validation.
+    """
     options = options or {}
     if not isinstance(profile, dict):
         raise InputError('profile', "The profile must be a JSON object.")
-    max_objects = options.get('max_objects', MAX_OBJECTS)
+    max_objects = options.get('max_objects')
+    extension_dir = Path(options.get('extension_dir') or DEFAULT_EXTENSION_DIR)
     try:
         return STIXTemplateValidator(
-            _schema(), profile,
+            _schema(options.get('schema_path')), profile,
             stix_validation=bool(options.get('stix_validation', True)),
-            extension_dir=EXTENSION_DIR if EXTENSION_DIR.is_dir() else None,
-            local_store_dir=STORE_DIR,
+            extension_dir=extension_dir if extension_dir.is_dir() else None,
+            local_store_dir=options.get('store_dir'),
+            max_depth=int(options['max_depth']) if options.get('max_depth') is not None else 1,
             max_objects=int(max_objects) if max_objects not in (None, '') else None,
         )
     except ValidationError as exc:
@@ -145,3 +149,59 @@ def preview(profile_in: Any, document_in: Any, operations: List[Dict[str, Any]],
         'document': new_document,
         'result': validate(profile_in, new_document, options),
     }
+
+
+def build(profile_in: Any, document_in: Any, answers: Any, options: Optional[Dict[str, Any]] = None,
+          seed: Optional[str] = None, timestamp: Optional[str] = None, generate: bool = True) -> Dict[str, Any]:
+    """Plan or generate a submission from answers to the profile's question_order (see builder.py).
+
+    With generate False, returns the wizard steps only. With generate True, also builds the objects,
+    links them, and runs the result through the fix preview: the changes, the new document and its
+    validation, with errors for rules the wizard does not ask about marked supply_as_stix.
+    """
+    from . import builder  # noqa: WPS433 - keeps the builder out of plain validation
+
+    try:
+        profile = parse_json(profile_in, 'profile')
+        validator = build_validator(profile, options)
+    except InputError as exc:
+        status = 'profile_error' if exc.which == 'profile' else 'input_error'
+        return {'status': status, 'which': exc.which, 'messages': exc.message.splitlines()}
+    if not profile.get('question_order'):
+        return {'status': 'profile_error', 'which': 'profile',
+                'messages': ["This profile has no question_order, so there are no questions to ask."]}
+
+    document = None
+    if not (document_in is None or (isinstance(document_in, str) and not document_in.strip())):
+        try:
+            document = parse_json(document_in, 'submission')
+        except InputError as exc:
+            return {'status': 'input_error', 'which': exc.which, 'messages': exc.message.splitlines()}
+        if not isinstance(document, (dict, list)):
+            return {'status': 'input_error', 'which': 'submission',
+                    'messages': ["The submission must be a TAXII envelope, a STIX bundle or a list of objects."]}
+
+    options = options or {}
+    extension_dir = Path(options.get('extension_dir') or DEFAULT_EXTENSION_DIR)
+    ctx = builder.Context(validator, profile, document, answers if isinstance(answers, dict) else {},
+                          str(extension_dir) if extension_dir.is_dir() else None, seed, timestamp)
+    out: Dict[str, Any] = {'status': 'ok', 'seed': ctx.seed, 'timestamp': ctx.timestamp,
+                           'warnings': builder.question_order_problems(validator, profile)}
+    if not generate:
+        out['steps'] = builder.plan_steps(ctx)
+        return out
+
+    built = builder.generate(ctx)
+    base = document if document is not None else {'objects': []}
+    if built['operations']:
+        shown = preview(profile, base, built['operations'], options)
+        if shown['status'] != 'ok':
+            return shown
+    else:
+        shown = {'changes': [], 'document': base, 'result': validate(profile, base, options)}
+    result = shown['result']
+    for i in builder.supply_as_stix(ctx, result.get('errors') or []):
+        result['errors'][i]['supply_as_stix'] = True
+    out.update(steps=built['steps'], links=built['links'], problems=built['problems'],
+               changes=shown['changes'], document=shown['document'], result=result)
+    return out
