@@ -1,0 +1,10 @@
+{
+  "description": "With allow_passthrough, the same relationship also counts for later rules.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    }
+  ]
+}

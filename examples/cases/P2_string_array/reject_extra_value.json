@@ -1,0 +1,19 @@
+{
+  "type": "bundle",
+  "id": "bundle--1ae681fa-9dcf-5db0-99f9-3526f1ac02da",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--857c01a4-598f-5a90-9117-dbe45d880f64",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "p2-c",
+      "identity_class": "individual",
+      "roles": [
+        "responder",
+        "ceo"
+      ]
+    }
+  ]
+}

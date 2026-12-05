@@ -1,0 +1,21 @@
+{
+  "type": "bundle",
+  "id": "bundle--d85b71b2-668c-59e0-b620-cc0f06d3685b",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--5b261dca-e4ae-54fa-ae17-295b4df60221",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "p5b-a",
+      "identity_class": "organization",
+      "external_references": [
+        {
+          "source_name": "cage_code",
+          "external_id": "0ABC1"
+        }
+      ]
+    }
+  ]
+}

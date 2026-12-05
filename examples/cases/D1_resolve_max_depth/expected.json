@@ -1,0 +1,54 @@
+{
+  "description": "max_depth limits how many levels of references are resolved (default 1). The envelope holds only a report that references an incident in the store; that incident's created_by_ref points at an identity also in the store. Depth 1 resolves the incident but not its author, depth 2 resolves both, depth 0 resolves nothing.",
+  "profile": "profile.json",
+  "cache": "cache",
+  "runs": [
+    {
+      "document": "report_only.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "stix_id": "incident--a5a03c30-16ec-5004-8589-e590537c1a4d",
+          "path": "created_by_ref",
+          "details": {
+            "unresolved_ref": "identity--a5cb248f-0b93-50d6-8914-d2c45aa2a089"
+          }
+        }
+      ],
+      "exact_error_count": 1,
+      "store_called": true
+    },
+    {
+      "document": "report_only.json",
+      "result": "accept",
+      "options": {
+        "max_depth": 2
+      },
+      "store_called": true
+    },
+    {
+      "document": "report_only.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "stix_id": "report--70004233-49d1-5aea-9122-5ed1124c85e8",
+          "path": "object_refs",
+          "details": {
+            "unresolved_ref": "incident--a5a03c30-16ec-5004-8589-e590537c1a4d"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "incident"
+        }
+      ],
+      "exact_error_count": 2,
+      "options": {
+        "max_depth": 0
+      },
+      "store_called": false
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "description": "object_array: each object rule must be met by some element (the CAGE identity rule from basic_incident_schema).",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_cage.json",
+      "result": "accept"
+    },
+    {
+      "document": "accept_cage_and_duns.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_duns_only.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    },
+    {
+      "document": "reject_no_external_references.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "type": "bundle",
+  "id": "bundle--fad8002b-5dd1-547a-a987-d20b5ed3ca7d",
+  "objects": [
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--839ef3ad-e72f-51e3-86e0-32a9bae15194",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Incident with extension",
+      "extensions": {
+        "extension-definition--ef765651-680c-498d-9894-99799f2fa126": {
+          "extension_type": "property-extension",
+          "determination": "confirmed"
+        }
+      }
+    }
+  ]
+}

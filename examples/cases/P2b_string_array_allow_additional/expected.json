@@ -1,0 +1,20 @@
+{
+  "description": "string_array with allow_additional true accepts extra values.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_extra_value.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_missing_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

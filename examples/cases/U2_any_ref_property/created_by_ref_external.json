@@ -1,0 +1,15 @@
+{
+  "type": "bundle",
+  "id": "bundle--6fd9ee7b-1f43-5946-8300-2d39dfd78a54",
+  "objects": [
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Incident",
+      "created_by_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+    }
+  ]
+}

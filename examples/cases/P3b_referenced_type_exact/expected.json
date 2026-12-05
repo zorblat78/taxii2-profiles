@@ -1,0 +1,16 @@
+{
+  "description": "referenced_type compares the whole type, not a substring ('ident' does not match 'identity'). values lists several types.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "reject_substring.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

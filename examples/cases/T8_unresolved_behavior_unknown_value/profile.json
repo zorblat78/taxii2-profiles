@@ -1,0 +1,8 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1
+    }
+  },
+  "unresolved_object_behavior": "maybe"
+}

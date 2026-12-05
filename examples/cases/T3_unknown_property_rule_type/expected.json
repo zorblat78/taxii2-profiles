@@ -1,0 +1,10 @@
+{
+  "description": "Property rules must use a known rule_type.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": null,
+      "result": "template_error"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "object_limits": {
+    "report": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "subject",
+          "ids": [
+            "subject"
+          ],
+          "min_count": 1,
+          "max_count": null,
+          "property_rules": {
+            "created_by_ref": {
+              "rule_type": "referenced_type",
+              "value": "ident"
+            }
+          }
+        }
+      ]
+    },
+    "note": {
+      "min_count": 0,
+      "id_map": [
+        {
+          "name": "listed types",
+          "ids": [
+            "note"
+          ],
+          "min_count": 0,
+          "max_count": null,
+          "property_rules": {
+            "created_by_ref": {
+              "rule_type": "referenced_type",
+              "values": [
+                "identity",
+                "organization"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

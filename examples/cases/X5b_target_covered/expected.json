@@ -1,0 +1,24 @@
+{
+  "description": "target_coverage covered: every victim needs at least one matching relationship.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_relationship",
+          "stix_id": "identity--bb40be93-b02e-5634-9030-cf24b49b3cee",
+          "details": {
+            "side": "target",
+            "coverage": "covered"
+          }
+        }
+      ]
+    }
+  ]
+}

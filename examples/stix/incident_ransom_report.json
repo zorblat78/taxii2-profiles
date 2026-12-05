@@ -45,7 +45,13 @@
             "id": "identity--a5c6d789-252b-4551-a2d3-3741b6a52d8a",
             "created": "2026-05-28T00:56:24.870677Z",
             "modified": "2026-05-28T00:56:24.870677Z",
-            "name": "Fake Company"
+            "name": "Fake Company",
+            "external_references": [
+                {
+                    "source_name": "cage_code",
+                    "external_id": "0FAKE"
+                }
+            ]
         },
         {
             "type": "relationship",

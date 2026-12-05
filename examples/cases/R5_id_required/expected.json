@@ -1,0 +1,20 @@
+{
+  "description": "With id_required, every object of the type must match some rule.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_all_orgs.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_person.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unmatched_object",
+          "stix_id": "identity--5d92a0dc-41e6-587b-8305-159e68aea1ce"
+        }
+      ]
+    }
+  ]
+}

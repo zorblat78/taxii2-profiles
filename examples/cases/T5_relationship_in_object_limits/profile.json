@@ -1,0 +1,7 @@
+{
+  "object_limits": {
+    "relationship": {
+      "min_count": 1
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "description": "string_array: required elements must be present, extra values rejected when allow_additional is false.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_missing_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    },
+    {
+      "document": "reject_extra_value.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    },
+    {
+      "document": "reject_non_string.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    },
+    {
+      "document": "reject_missing_property.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

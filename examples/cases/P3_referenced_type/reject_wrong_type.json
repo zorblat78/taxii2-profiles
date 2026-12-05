@@ -1,0 +1,38 @@
+{
+  "type": "bundle",
+  "id": "bundle--ad16357d-a338-5c4a-8cae-44c360a41cca",
+  "objects": [
+    {
+      "type": "report",
+      "spec_version": "2.1",
+      "id": "report--2e9c5338-b252-5d88-9142-7680a6eba968",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "created_by_ref": "infrastructure--a6321606-944d-50df-8a6d-f26b08907f3c",
+      "object_refs": [
+        "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02"
+      ],
+      "name": "p3-b",
+      "published": "2026-01-01T00:00:00.000Z",
+      "report_types": [
+        "incident"
+      ]
+    },
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Incident 1"
+    },
+    {
+      "type": "infrastructure",
+      "spec_version": "2.1",
+      "id": "infrastructure--a6321606-944d-50df-8a6d-f26b08907f3c",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Infra 1"
+    }
+  ]
+}

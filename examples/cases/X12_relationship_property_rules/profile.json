@@ -1,0 +1,55 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "incidents",
+          "ids": [
+            "incident"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "identity": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "victims",
+          "ids": [
+            "victim"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    }
+  },
+  "relationship_rules": [
+    {
+      "name": "incident impacts victim",
+      "ids": [
+        "impact-rels"
+      ],
+      "relationship_type": "impacts",
+      "source_ids": [
+        "incident"
+      ],
+      "target_ids": [
+        "victim"
+      ],
+      "source_coverage": "covered",
+      "target_coverage": "partial",
+      "property_rules": {
+        "x_impact_level": {
+          "rule_type": "enum",
+          "values": [
+            "high"
+          ]
+        }
+      }
+    }
+  ]
+}

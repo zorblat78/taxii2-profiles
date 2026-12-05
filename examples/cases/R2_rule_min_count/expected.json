@@ -1,0 +1,24 @@
+{
+  "description": "A rule's min_count is enforced.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_no_availability.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "availability",
+          "details": {
+            "required": 1,
+            "found": 0
+          }
+        }
+      ]
+    }
+  ]
+}

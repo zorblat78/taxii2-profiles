@@ -1,0 +1,72 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "incidents",
+          "ids": [
+            "incident"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "identity": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "victims",
+          "ids": [
+            "victim"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "report": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "report",
+          "ids": [
+            "report"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    }
+  },
+  "relationship_rules": [
+    {
+      "name": "incident impacts victim",
+      "ids": [
+        "impact-rels"
+      ],
+      "relationship_type": "impacts",
+      "source_ids": [
+        "incident"
+      ],
+      "target_ids": [
+        "victim"
+      ],
+      "source_coverage": "partial",
+      "target_coverage": "partial"
+    }
+  ],
+  "embedded_references": [
+    {
+      "id": "report",
+      "coverage": "covered",
+      "allow_additional": true,
+      "property_path": "object_refs",
+      "rule_type": "list",
+      "target_ids": [
+        "impact-rels"
+      ]
+    }
+  ]
+}

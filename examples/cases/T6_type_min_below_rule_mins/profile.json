@@ -1,0 +1,25 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "a",
+          "ids": [
+            "a"
+          ],
+          "min_count": 1,
+          "max_count": null
+        },
+        {
+          "name": "b",
+          "ids": [
+            "b"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    }
+  }
+}

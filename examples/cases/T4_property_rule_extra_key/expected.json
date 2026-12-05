@@ -1,0 +1,10 @@
+{
+  "description": "Property rules may not carry unknown keys.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": null,
+      "result": "template_error"
+    }
+  ]
+}

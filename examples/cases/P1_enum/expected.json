@@ -1,0 +1,30 @@
+{
+  "description": "enum: the property must be one of the values; a missing property never matches.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_other_value.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    },
+    {
+      "document": "reject_missing_property.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

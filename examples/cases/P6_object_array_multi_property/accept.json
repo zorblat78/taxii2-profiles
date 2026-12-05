@@ -1,0 +1,20 @@
+{
+  "type": "bundle",
+  "id": "bundle--4603e9bf-7b2f-5742-8d35-d0f1cb9dcef6",
+  "objects": [
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--b33d4937-e285-5744-8a94-1309686d850b",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "A",
+      "kill_chain_phases": [
+        {
+          "kill_chain_name": "mitre-attack",
+          "phase_name": "initial-access"
+        }
+      ]
+    }
+  ]
+}

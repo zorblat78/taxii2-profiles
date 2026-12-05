@@ -1,0 +1,24 @@
+{
+  "object_limits": {
+    "identity": {
+      "id_map": [
+        {
+          "name": "r",
+          "ids": [
+            "r"
+          ],
+          "min_count": 0,
+          "max_count": null,
+          "property_rules": {
+            "name": {
+              "rule_type": "regex",
+              "values": [
+                "x"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

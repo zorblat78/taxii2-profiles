@@ -1,0 +1,33 @@
+{
+  "object_limits": {
+    "identity": {
+      "min_count": 2,
+      "id_map": [
+        {
+          "name": "organizations",
+          "ids": [
+            "org"
+          ],
+          "min_count": 1,
+          "max_count": null,
+          "property_rules": {
+            "identity_class": {
+              "rule_type": "enum",
+              "values": [
+                "organization"
+              ]
+            }
+          }
+        },
+        {
+          "name": "anyone else",
+          "ids": [
+            "other"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    }
+  }
+}

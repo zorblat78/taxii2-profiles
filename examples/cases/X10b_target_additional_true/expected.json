@@ -1,0 +1,10 @@
+{
+  "description": "target_additional true allows it.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_other_target.json",
+      "result": "accept"
+    }
+  ]
+}

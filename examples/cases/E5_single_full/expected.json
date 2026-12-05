@@ -1,0 +1,22 @@
+{
+  "description": "single + full: reports missing targets instead of crashing.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_one_target.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_two_targets.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "missing_values": [
+            "attack-pattern--2786d4c6-0114-5aca-92c3-1270700686bd"
+          ]
+        }
+      ]
+    }
+  ]
+}

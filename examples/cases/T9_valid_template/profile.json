@@ -1,0 +1,9 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1
+    }
+  },
+  "resolve_external": true,
+  "unresolved_object_behavior": "allowed"
+}

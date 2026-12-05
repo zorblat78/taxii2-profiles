@@ -1,0 +1,20 @@
+{
+  "description": "reference_list with allow_additional true needs at least required_matches allowed refs.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_too_few_matches.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "object_limits": {
+    "incident": {
+      "max_count": 1
+    }
+  }
+}

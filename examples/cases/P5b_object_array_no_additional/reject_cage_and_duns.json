@@ -1,0 +1,25 @@
+{
+  "type": "bundle",
+  "id": "bundle--b03c6cb4-930d-5271-b4fc-4976cb15c434",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--dee1baef-46b2-5f79-a457-3b01c93226a8",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "p5b-b",
+      "identity_class": "organization",
+      "external_references": [
+        {
+          "source_name": "cage_code",
+          "external_id": "0ABC1"
+        },
+        {
+          "source_name": "duns",
+          "external_id": "123456789"
+        }
+      ]
+    }
+  ]
+}

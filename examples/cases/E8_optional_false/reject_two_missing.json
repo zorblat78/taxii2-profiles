@@ -1,0 +1,30 @@
+{
+  "type": "bundle",
+  "id": "bundle--94a72ace-b119-5f8f-9a69-d31d540fd9ac",
+  "objects": [
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--6c67f4f8-9bf4-544a-b3fb-b7a257f17d45",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Attack 1"
+    },
+    {
+      "type": "sighting",
+      "spec_version": "2.1",
+      "id": "sighting--64a4164d-03fc-5fc3-8295-d2c008f6592b",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "sighting_of_ref": "attack-pattern--6c67f4f8-9bf4-544a-b3fb-b7a257f17d45"
+    },
+    {
+      "type": "sighting",
+      "spec_version": "2.1",
+      "id": "sighting--774662fb-42b9-53ba-9196-128e52de3f30",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "sighting_of_ref": "attack-pattern--6c67f4f8-9bf4-544a-b3fb-b7a257f17d45"
+    }
+  ]
+}

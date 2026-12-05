@@ -1,0 +1,23 @@
+{
+  "description": "target_additional false: an impacts relationship from an incident to a non-victim is rejected.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_other_target.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_relationship",
+          "stix_id": "relationship--dffd4dea-aefd-51e6-8010-55774f85dbc5",
+          "details": {
+            "reason": "target_additional"
+          }
+        }
+      ]
+    }
+  ]
+}

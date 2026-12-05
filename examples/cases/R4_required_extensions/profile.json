@@ -1,0 +1,20 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "extended incident",
+          "ids": [
+            "incident"
+          ],
+          "min_count": 1,
+          "max_count": null,
+          "required_extensions": [
+            "extension-definition--ef765651-680c-498d-9894-99799f2fa126"
+          ]
+        }
+      ]
+    }
+  }
+}

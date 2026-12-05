@@ -1,0 +1,21 @@
+{
+  "description": "With allow_additional false, types not in object_limits are rejected.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_listed_only.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_unlisted_malware.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "malware",
+          "stix_id": "malware--488bc3f9-f618-596d-9566-f23596f04aa7"
+        }
+      ]
+    }
+  ]
+}

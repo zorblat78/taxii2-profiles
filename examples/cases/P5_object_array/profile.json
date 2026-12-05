@@ -1,0 +1,35 @@
+{
+  "object_limits": {
+    "identity": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "subject",
+          "ids": [
+            "subject"
+          ],
+          "min_count": 1,
+          "max_count": null,
+          "property_rules": {
+            "external_references": {
+              "rule_type": "object_array",
+              "allow_additional": true,
+              "object_rules": [
+                {
+                  "property_rules": {
+                    "source_name": {
+                      "rule_type": "enum",
+                      "values": [
+                        "cage_code"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "description": "source_coverage full: every incident must impact every victim.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_all_pairs.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_missing_pair.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_relationship",
+          "stix_id": "incident--64637add-4c61-5ec9-8dc1-b82f460a4b73",
+          "details": {
+            "side": "source",
+            "coverage": "full",
+            "missing": [
+              "identity--bb40be93-b02e-5634-9030-cf24b49b3cee"
+            ]
+          }
+        }
+      ],
+      "exact_error_count": 1
+    }
+  ]
+}

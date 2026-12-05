@@ -1,0 +1,20 @@
+{
+  "description": "property_rules apply to relationships too.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_wrong_level.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_relationship",
+          "stix_id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02"
+        }
+      ]
+    }
+  ]
+}

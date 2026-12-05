@@ -1,0 +1,44 @@
+{
+  "type": "bundle",
+  "id": "bundle--72012d02-500d-5854-90a5-71664a17246f",
+  "objects": [
+    {
+      "type": "email-addr",
+      "spec_version": "2.1",
+      "id": "email-addr--a403b9bc-4fab-5686-be5d-44a5d4ea5740",
+      "value": "a@example.com"
+    },
+    {
+      "type": "user-account",
+      "spec_version": "2.1",
+      "id": "user-account--19330378-9f85-5344-81f2-c30c9001d3f2",
+      "account_login": "user1"
+    },
+    {
+      "type": "observed-data",
+      "spec_version": "2.1",
+      "id": "observed-data--6add6d32-d9f9-50e0-90ba-1912292539ec",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "first_observed": "2026-01-01T00:00:00.000Z",
+      "last_observed": "2026-01-01T00:00:00.000Z",
+      "number_observed": 1,
+      "object_refs": [
+        "email-addr--a403b9bc-4fab-5686-be5d-44a5d4ea5740"
+      ]
+    },
+    {
+      "type": "observed-data",
+      "spec_version": "2.1",
+      "id": "observed-data--ec3295d6-03e3-547d-98b1-160ab4931329",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "first_observed": "2026-01-01T00:00:00.000Z",
+      "last_observed": "2026-01-01T00:00:00.000Z",
+      "number_observed": 1,
+      "object_refs": [
+        "email-addr--a403b9bc-4fab-5686-be5d-44a5d4ea5740"
+      ]
+    }
+  ]
+}

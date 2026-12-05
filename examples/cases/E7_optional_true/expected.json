@@ -1,0 +1,10 @@
+{
+  "description": "optional true: objects without the field are skipped.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_without_field.json",
+      "result": "accept"
+    }
+  ]
+}

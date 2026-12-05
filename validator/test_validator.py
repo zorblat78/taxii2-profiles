@@ -3,6 +3,8 @@ Test script for the validator test harness and profile-driven STIX validation.
 """
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from validator.STIXTemplateValidator import STIXTemplateValidator
@@ -126,8 +128,8 @@ def test_basic_incident_schema_no_report_observed_data_report():
     assert any(d['error_type'] == 'forbidden_type' and d['obj_type'] == 'report' for d in errors_dicts), errors_dicts
     assert any(d['error_type'] == 'missing_type' and d['obj_type'] == 'incident' for d in errors_dicts), errors_dicts
 
-def test_sightings_vs_report():
-    """Test basic_incident_schema_no_report against observed_data_report.json - should be rejected."""
+def test_basic_incident_schema_no_report_observed_data_report_messages():
+    """Test basic_incident_schema_no_report against observed_data_report.json - exact error messages."""
     validator = _get_validator('basic_incident_schema_no_report.json')
     document_path = STIX_DIR / 'observed_data_report.json'
     
@@ -152,6 +154,80 @@ def test_sightings_vs_sighting():
     actual_errors = set(ProfileValidationError.to_string_list(actual_errors))
     
     assert(actual_errors == expected_errors), (
-        f'Expected errors did not match actual when testing sightings against an incident profile'
+        f'Expected errors did not match actual when testing the sighting profile against observed_data_report. '
         f"Unexpected Errors: {actual_errors - expected_errors}, Missing Errors: {expected_errors - actual_errors}"
     )
+
+# CLI tests
+
+CLI_PATH = ROOT_DIR / 'validator' / 'helpers' / 'validate.py'
+
+
+def _run_cli(*args):
+    return subprocess.run([sys.executable, str(CLI_PATH), *args], capture_output=True, text=True,
+                          encoding='utf-8', cwd=ROOT_DIR, env={**__import__('os').environ, 'PYTHONIOENCODING': 'utf-8'})
+
+
+def test_cli_valid_template_and_document():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/basic_incident_schema.json',
+                      '-d', 'examples/stix/incident_ransom_report.json')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'Template is VALID' in result.stdout
+    assert 'STIX document is VALID' in result.stdout
+
+
+def test_cli_invalid_template():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/cases/T6_type_min_below_rule_mins/profile.json')
+    assert result.returncode == 1
+    assert 'Template is INVALID' in result.stdout
+    assert 'sum of the min_counts' in result.stdout
+
+
+def test_cli_rejected_document_verbose():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/basic_incident_schema.json',
+                      '-d', 'examples/stix/observed_data_report.json', '-v')
+    assert result.returncode == 1
+    assert 'STIX document is INVALID' in result.stdout
+    assert '"error_type": "missing_type"' in result.stdout
+
+
+def test_cli_json_output():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/sighting.json',
+                      '-d', 'examples/stix/observed_data_report.json', '--json')
+    assert result.returncode == 0, result.stdout + result.stderr
+    data = json.loads(result.stdout)
+    assert data['template_valid'] is True and data['document_valid'] is True
+
+
+def test_cli_max_objects_rejects_large_document():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/sighting.json',
+                      '-d', 'examples/stix/observed_data_report.json', '--max-objects', '5')
+    assert result.returncode == 1
+    assert 'max_objects' in result.stdout
+
+
+def test_cli_limits_accept_valid_values():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/sighting.json',
+                      '-d', 'examples/stix/observed_data_report.json', '--max-objects', '100', '--max-depth', '0')
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_cli_rejects_bad_limit_values():
+    for args in (('--max-objects', '0'), ('--max-objects', 'abc'), ('--max-depth', '-1')):
+        result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/sighting.json', *args)
+        assert result.returncode == 2, (args, result.stderr)
+
+
+def test_cli_store_dir_resolves_from_cache_folder():
+    case = 'examples/cases/U_resolve_external_matrix'
+    base = ('-s', 'schema.json', '-t', f'{case}/profile_resolve-true_behavior-unset.json', '-d', f'{case}/resolvable_within_limit.json')
+    without = _run_cli(*base)
+    assert without.returncode == 1, without.stdout + without.stderr
+    with_cache = _run_cli(*base, '--store-dir', f'{case}/cache')
+    assert with_cache.returncode == 0, with_cache.stdout + with_cache.stderr
+
+
+def test_cli_store_dir_must_exist():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/sighting.json', '--store-dir', 'no/such/folder')
+    assert result.returncode == 2
+    assert 'folder not found' in result.stderr

@@ -1,108 +1,138 @@
 # STIX Template Validator
 
-A Python tool for validating TAXII template schemas and STIX documents.  This validator does not support the `resolve_external` option, but will work fully otherwise.  The following logic is used to handle validating TAXII envelopes:
+A Python tool for validating TAXII templates and the STIX content submitted against them.
 
-1. Validation is performed against the template
-2. The `object_limits` settings are read in from the template and `allow_additional` is checked within it.
-3. The TAXII envelope is read in and objects are sorted by type.
-    a. `allow_additional` is false and any objects are found that are not within it then processing ends and the envelope is rejected
-    b. If during processing any object types have a `max_count` set and this is exceeded the envelope is rejected
-    c. Upon all objects being read and sorted if any object types had a `min_count` set which was not reached the envelope is rejected
-4. After loading the objects by type the rules in the `template` section are processed in order.
-    a. Any object that matches a rule is assigned to the listed IDs and removed from the by type list.  An object will only match the first rule it hits.
-    b. If during processing a rule has a `max_count` set which is exceeded the envelope is rejected
-    c. If after a rule is processed if the number of matches do not reach `min_count` the envelope is rejected
-    d. After all rules are processed if any objects remain sorted by a type that has `id_required` set as true in `object_limits` the envelope is rejected
-5. Relationship objects are processed
-6. After all objects the rules in `referenced_objects` are processed in order.
+## How a document is validated
 
-## Features
+0. **Object limit.** If `max_objects` is set and the envelope holds more objects than that, it is rejected (`object_limit_exceeded`) before anything else runs.
+1. **Template check.** The template is validated against `schema.json`, then checked for rules the schema cannot express (a type's `min_count` must cover its rules' `min_count`s, no rule `max_count` above its type's `max_count`, and so on).
+2. **Build the object set.** Every `_ref` and `_refs` property of every object, at any depth (including inside extensions), is collected. Ids not in the envelope are:
+    - looked up in the object store when `resolve_external` is true. Resolved objects are added to the set, are scanned for their own references (recursively, up to `max_depth` levels, default 1), and are validated and counted like envelope objects. If resolving one more object would push the total past `max_objects`, resolution stops and the document is rejected (`object_limit_exceeded`).
+    - otherwise, or if the store cannot find them, handled by `unresolved_object_behavior`:
+        - unset or `forbidden`: the envelope is rejected (`unresolved_reference`).
+        - `allowed`: accepted as long as the object's type (from its id) is permitted by `allow_additional` and `max_count`. It never satisfies a coverage requirement.
+        - `counted`: a placeholder with only a type and id is added. It counts toward type limits and can match `id_map` rules that have no `property_rules` or `required_extensions`.
+3. **Object limits.** Objects are sorted by type.
+    - With `allow_additional` false, any non-relationship type not in `object_limits` is rejected.
+    - A type over its `max_count` or under its `min_count` is rejected.
+4. **`id_map` rules.** For each type, rules run in order and an object is assigned the `ids` of the first rule it matches only.
+    - A rule under its `min_count` or over its `max_count` is rejected.
+    - With `id_required` true, any object of that type that matched no rule is rejected.
+5. **Relationship rules** run in order.
+    - A relationship matches when its `relationship_type` (if set) and `property_rules` match and its source and target belong to the rule's `source_ids` and `target_ids` (null means any).
+    - Matched relationships are given the rule's `ids` and, unless `allow_passthrough` is true, are not seen by later rules.
+    - `source_coverage` and `target_coverage`: `full` means every source relates to every target, `covered` means each has at least one relationship, and `partial` requires nothing.
+    - `source_max` and `target_max` limit matching relationships per object.
+    - A relationship that matches the rule's type and one side but not the other is rejected unless `source_additional` or `target_additional` allows it, or a later rule matches it.
+    - With `allow_additional_relationships` false, relationships that match no rule are rejected.
+6. **Embedded references** (`embedded_references`) run last, using ids from steps 4 and 5. Each rule reads `property_path` (dot separated, may go through extensions) on objects with the rule's `id`. The value must be a list or a single reference according to `rule_type`, and `optional` controls whether it may be missing.
+    - Values outside `target_ids` are rejected unless `allow_additional` is true.
+    - `full` coverage: every object references every target.
+    - `covered` coverage: every target is referenced by some object.
 
-- **Template Schema Validation**: Validate template schema files against the TAXII Template Schema
-- **STIX Document Validation**: Validate STIX JSON documents against a template schema
-- **Clear Error Reporting**: Detailed error messages for validation failures
-- **Library and CLI**: Both programmatic library interface and command-line tool
+If steps 2 or 3 produce errors, later steps are skipped. Embedded references are only checked when steps 1 to 5 found nothing.
+
+### Property rules
+
+All property rules fail when the property is missing.
+
+| rule_type | Matches when |
+|---|---|
+| `enum` | the value is one of `values` |
+| `string_array` | the value is a list of strings that contains every `required` element and, unless `allow_additional`, nothing outside `elements` |
+| `referenced_type` | the id's type equals `value` or is one of `values` |
+| `reference_list` | at least `required_matches` (default 1) ids have a type in `values` and, unless `allow_additional`, all of them do |
+| `object_array` | every entry of `object_rules` is met by some element and, unless `allow_additional`, every element meets some entry |
 
 ## Installation
 
-### Prerequisites
-
-- Python 3.7+
-- jsonschema library
-
-### Setup
-
-Install the required dependency:
+Requires Python 3.9+.
 
 ```bash
-pip install jsonschema
+pip install -r validator/requirements.txt
 ```
 
 ## Usage
 
-### Command Line
+### Command line
+
+Run from the project root:
 
 ```bash
-python validate.py -s schema.json -t template_schema.json [-d stix_document.json] [-v]
+python validator/helpers/validate.py -s schema.json -t <template.json> [-d <stix_document.json>] [-v] [--json] [--max-depth N] [--max-objects N] [--store-dir DIR]
 ```
 
-#### Options
+- `-s, --schema` (required): path to the TAXII Template Schema
+- `-t, --template` (required): path to the template to validate
+- `-d, --document` (optional): path to a TAXII envelope, STIX bundle or list of objects to validate
+- `-v, --verbose` (optional): print the structured fields of each error
+- `--json` (optional): print the whole result as JSON
+- `--max-depth N` (optional): levels of references to resolve when the template sets `resolve_external`. Default `1` (only references made by envelope objects); `0` resolves nothing. Keep it small to reduce the risk of resource exhaustion from deep reference chains.
+- `--max-objects N` (optional): most objects (envelope plus resolved) to analyze; larger documents are rejected. Must be 1 or more. Default: no limit.
+- `--store-dir DIR` (optional): a local cache folder of `<STIX id>.json` files used to resolve referenced objects that are not in the document, when the template sets `resolve_external`. The folder must exist. Default: none (nothing resolves).
 
-- `-s, --schema` (required): Path to the TAXII Template Schema JSON file
-- `-t, --template` (required): Path to the template schema JSON file to validate
-- `-d, --document` (optional): Path to the STIX document JSON file to validate
-- `-v, --verbose` (optional): Enable verbose output
+Examples:
 
-#### Examples
-
-Validate a template schema:
 ```bash
-python validate.py -s ../schema.json -t ../examples/basic_incident/basic_incident_schema.json
+python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json
+python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json -d examples/stix/incident_ransom_report.json
 ```
 
-Validate both template schema and STIX document:
-```bash
-python validate.py -s ../schema.json -t ../examples/basic_incident/basic_incident_schema.json -d stix_data.json
-```
+Output uses ✓ and ✗ markers and numbered error messages. Exit code `0` means everything passed and `1` means something failed.
 
-### Python Library
-
-Use the `STIXTemplateValidator` class in your own Python code:
+### Python library
 
 ```python
-from stix_validator import STIXTemplateValidator
+import json
+from validator import STIXTemplateValidator, ProfileValidationError
 
-# Initialize the validator with the TAXII Template Schema
-validator = STIXTemplateValidator('schema.json')
+with open('examples/profiles/basic_incident_schema.json') as fh:
+    template = json.load(fh)
 
-# Validate a template schema
-is_valid, errors = validator.validate_template_schema('template_schema.json')
-if is_valid:
-    print("Template schema is valid!")
-else:
-    print("Validation errors:")
-    for error in errors:
-        print(f"  - {error}")
+# Raises jsonschema.ValidationError if the template is not valid
+validator = STIXTemplateValidator('schema.json', template)
 
-# Validate a STIX document against a template
-is_valid, errors = validator.validate_stix_document('template_schema.json', 'stix_document.json')
-if is_valid:
-    print("STIX document is valid!")
-else:
-    print("Validation errors:")
-    for error in errors:
-        print(f"  - {error}")
+with open('examples/stix/incident_ransom_report.json') as fh:
+    document = json.load(fh)
+
+errors = validator.validate_stix_document(document)   # list of ProfileValidationError
+if not errors:
+    print("STIX document is valid")
+for error in errors:
+    print(error)            # readable message
+    print(error.to_dict())  # error_type, obj_type, rule_name, stix_id, path, missing_values, additional_values, details
 ```
 
-## Output
+`validate_template_schema(template)` returns `(is_valid, [messages])` for a template path or dict without raising, and loads it if valid.
 
-The validator provides:
-- Success messages (✓) when validation passes
-- Error messages (✗) with details about what failed
-- Error paths showing where in the JSON structure the problem occurred
-- Expected values when applicable
+### Resolving external objects
 
-## Exit Codes
+`STIXTemplateValidator(schema, template, object_store=None, max_depth=1, max_objects=None, local_store_dir=None)`. When the template sets `resolve_external` to true, ids that are not in the envelope are passed to `object_store.get(stix_id)`, which returns the object or `None`. The default store is `NullObjectStore`, a placeholder that resolves nothing. `max_depth` and `max_objects` work as the CLI options above; invalid values raise `ValueError`.
 
-- `0`: All validations passed
-- `1`: One or more validations failed
+`local_store_dir` (CLI `--store-dir`) points at a local cache folder. For each id the validator reads `<folder>/<STIX id>.json`, for example `identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb.json`. The file can hold the object itself, or a bundle, envelope or list containing it. Only well-formed STIX ids (`<type>--<UUID>`) are looked up, so a reference can never read a file outside the folder. A missing file, invalid JSON or a file without an object of that id counts as not found. If you pass both `local_store_dir` and `object_store`, the folder is checked first and `object_store` is tried for the rest. A folder that does not exist raises `ValueError`.
+
+The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullObjectStore`, `LocalFolderObjectStore` and `ChainedObjectStore`. To plug in your own source, subclass `ObjectStore`. A TAXII-backed store is planned (see `docs/validator-plan.md`).
+
+## Error types
+
+| error_type | Meaning |
+|---|---|
+| `missing_type` | a type is under its `min_count` |
+| `forbidden_type` | a type or rule is over its `max_count`, or a type is not allowed |
+| `no_match` | an `id_map` rule is under its `min_count` |
+| `unmatched_object` | an object of an `id_required` type matched no rule |
+| `object_limit_exceeded` | the envelope, or the envelope plus resolved objects, is over `max_objects` |
+| `unresolved_reference` | a `_ref` / `_refs` value is not in the envelope and could not be resolved or is not permitted |
+| `missing_relationship` | a relationship coverage requirement is not met |
+| `forbidden_relationship` | `source_max` / `target_max`, `source_additional` / `target_additional` or `allow_additional_relationships` was violated |
+| `missing_embedded` | an embedded reference is missing or does not cover its targets |
+| `forbidden_embedded` | an embedded reference holds a value that is not permitted, or has the wrong shape |
+
+## Tests
+
+```bash
+python -m pytest validator
+```
+
+- `validator/test_validator.py` checks the original profiles in `examples/profiles` against `examples/stix` and the CLI.
+- `validator/test_cases.py` runs every case folder in `examples/cases` (see `examples/README.md`) and unit tests for recursive resolution.

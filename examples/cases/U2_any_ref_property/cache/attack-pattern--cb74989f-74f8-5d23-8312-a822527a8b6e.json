@@ -1,0 +1,8 @@
+{
+  "type": "attack-pattern",
+  "spec_version": "2.1",
+  "id": "attack-pattern--cb74989f-74f8-5d23-8312-a822527a8b6e",
+  "created": "2026-01-01T00:00:00.000Z",
+  "modified": "2026-01-01T00:00:00.000Z",
+  "name": "Attack in store"
+}

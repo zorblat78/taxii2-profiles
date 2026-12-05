@@ -1,0 +1,41 @@
+{
+  "object_limits": {
+    "attack-pattern": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "subject",
+          "ids": [
+            "subject"
+          ],
+          "min_count": 1,
+          "max_count": null,
+          "property_rules": {
+            "kill_chain_phases": {
+              "rule_type": "object_array",
+              "allow_additional": false,
+              "object_rules": [
+                {
+                  "property_rules": {
+                    "kill_chain_name": {
+                      "rule_type": "enum",
+                      "values": [
+                        "mitre-attack"
+                      ]
+                    },
+                    "phase_name": {
+                      "rule_type": "enum",
+                      "values": [
+                        "initial-access"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

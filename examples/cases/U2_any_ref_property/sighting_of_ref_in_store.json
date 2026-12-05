@@ -1,0 +1,22 @@
+{
+  "type": "bundle",
+  "id": "bundle--c2dee016-2db8-5daf-a716-2f0327729ed4",
+  "objects": [
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Incident 1"
+    },
+    {
+      "type": "sighting",
+      "spec_version": "2.1",
+      "id": "sighting--28878da5-636f-5135-abb4-1dfc75f0f47f",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "sighting_of_ref": "attack-pattern--cb74989f-74f8-5d23-8312-a822527a8b6e"
+    }
+  ]
+}

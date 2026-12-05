@@ -1,0 +1,25 @@
+{
+  "object_limits": {
+    "impact": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "availability",
+          "ids": [
+            "avail"
+          ],
+          "min_count": 1,
+          "max_count": 1,
+          "property_rules": {
+            "impact_category": {
+              "rule_type": "enum",
+              "values": [
+                "availability"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

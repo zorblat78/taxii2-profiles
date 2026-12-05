@@ -1,0 +1,23 @@
+{
+  "description": "With allow_additional_relationships false, relationships matching no rule are rejected.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_unmatched.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_relationship",
+          "stix_id": "relationship--3236a139-bd4d-57da-8df1-74eddc2703a2",
+          "details": {
+            "reason": "unmatched"
+          }
+        }
+      ]
+    }
+  ]
+}

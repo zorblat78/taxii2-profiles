@@ -1,0 +1,42 @@
+{
+  "type": "bundle",
+  "id": "bundle--4aa8d84a-68c6-5f38-b4b7-b4c1794c8c44",
+  "objects": [
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Incident 1"
+    },
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Victim 1",
+      "identity_class": "organization"
+    },
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--bb40be93-b02e-5634-9030-cf24b49b3cee",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Victim 2",
+      "identity_class": "organization"
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--585239f4-3d83-5899-b393-bbcd856df684",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "relationship_type": "impacts",
+      "source_ref": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+      "target_ref": "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"
+    }
+  ]
+}

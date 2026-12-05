@@ -1,0 +1,38 @@
+{
+  "description": "TAXII 2.1 envelopes, STIX bundles and plain object lists all validate the same way.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_taxii_envelope.json",
+      "result": "accept"
+    },
+    {
+      "document": "accept_bundle.json",
+      "result": "accept"
+    },
+    {
+      "document": "accept_object_list.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_empty_envelope.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "incident"
+        }
+      ]
+    },
+    {
+      "document": "reject_envelope_without_objects.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "incident"
+        }
+      ]
+    }
+  ]
+}

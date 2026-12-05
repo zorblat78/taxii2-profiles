@@ -1,0 +1,22 @@
+{
+  "type": "bundle",
+  "id": "bundle--fdce900c-3511-52ac-ba1a-ded758580107",
+  "objects": [
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Incident",
+      "extensions": {
+        "extension-definition--ef765651-680c-498d-9894-99799f2fa126": {
+          "extension_type": "property-extension",
+          "impact_refs": [
+            "impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"
+          ]
+        }
+      }
+    }
+  ]
+}

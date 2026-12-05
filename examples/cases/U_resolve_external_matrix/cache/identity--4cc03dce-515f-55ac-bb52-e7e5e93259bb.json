@@ -1,0 +1,9 @@
+{
+  "type": "identity",
+  "spec_version": "2.1",
+  "id": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb",
+  "created": "2026-01-01T00:00:00.000Z",
+  "modified": "2026-01-01T00:00:00.000Z",
+  "name": "Victim in store",
+  "identity_class": "organization"
+}

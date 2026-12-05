@@ -9,7 +9,16 @@
         "resolve_external": {
             "type": "boolean",
             "default": false,
-            "description": "Indicates whether objects that are referenced in the envelop will be resolved to determine if the envelop is valid. If this is false then all validation will only be performed on the local content of the envelop."
+            "description": "Indicates whether objects referenced by relationships that are not in the envelope will be looked up in an object store before validation. Resolved objects are validated and counted like envelope objects. If this is false all validation is performed only on the local content of the envelope."
+        },
+        "unresolved_object_behavior": {
+            "type": "string",
+            "enum": [
+                "forbidden",
+                "allowed",
+                "counted"
+            ],
+            "description": "How to treat a reference to an object that is not in the envelope and could not be resolved. 'forbidden' rejects the envelope. 'allowed' accepts it only where the reference is not required for coverage and its type is permitted by allow_additional and max_count. 'counted' treats the object as present for type counts and coverage, but it can only match id_map rules without property_rules or required_extensions. If unset this behaves as 'forbidden', so every referenced object must be in the envelope or resolvable."
         },
         "allow_additional": {
             "type": "boolean",
@@ -157,12 +166,18 @@
                         "description": "If relationships that match this rule should be able to be processed by subsequent rules."
                     },
                     "relationship_type": {
-                        "type": ["string", "null"],
-                        "default": "null",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "default": null,
                         "description": "The STIX relationship_type. If this is null everything matches. Keeping this null is best used as a fallback rule."
                     },
                     "source_ids": {
-                        "type": ["array", "null"],
+                        "type": [
+                            "array",
+                            "null"
+                        ],
                         "minItems": 1,
                         "items": {
                             "type": "string"
@@ -170,7 +185,10 @@
                         "description": "A list of rule IDs to match for the source_ref field. If this is null then everything matches which can be used for a fallback rule."
                     },
                     "target_ids": {
-                        "type": ["array", "null"],
+                        "type": [
+                            "array",
+                            "null"
+                        ],
                         "minItems": 1,
                         "items": {
                             "type": "string"
@@ -189,10 +207,13 @@
                             "full",
                             "partial"
                         ],
-                        "description": "Full means all IDed sources and targets must have a relationships. Partial means that every source and target have at least 1 relationship, but they do not all have to relate. Partial means only some of the ID must have relationships."
+                        "description": "'full' means every source must have a matching relationship to every target. 'covered' means every source must have at least one matching relationship. 'partial' means no source is required to have one."
                     },
                     "source_max": {
-                        "type": ["integer", "null"],
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
                         "default": null,
                         "minimum": 0,
                         "description": "The maximum number of relationships matching this rule the source can have. If this is null there is no limit."
@@ -204,7 +225,7 @@
                             "full",
                             "partial"
                         ],
-                        "description": "Full means all IDed sources and targets must have a relationships. Partial means that every source and target have at least 1 relationship, but they do not all have to relate. None means no relationship is required."
+                        "description": "'full' means every target must have a matching relationship from every source. 'covered' means every target must have at least one matching relationship. 'partial' means no target is required to have one."
                     },
                     "target_additional": {
                         "type": "boolean",
@@ -212,7 +233,10 @@
                         "description": "Indicates whether additional target_refs that do not match the target_ref rule are allowed."
                     },
                     "target_max": {
-                        "type": ["integer", "null"],
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
                         "default": null,
                         "minimum": 0,
                         "description": "The maximum number of relationships matching this rule the target can have. If this is null there is no limit."
@@ -244,7 +268,7 @@
                     }
                 }
             }
-        },   
+        },
         "embedded_references": {
             "type": "array",
             "items": {
@@ -287,11 +311,15 @@
                     },
                     "target_ids": {
                         "type": "array",
-                        "minContains": 1,
                         "items": {
                             "type": "string"
                         },
-                        "description": "The IDs of the rules that this reference must match."
+                        "description": "The IDs of the rules that this reference must match.",
+                        "minItems": 1
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Optional name for this rule used in error messages."
                     }
                 },
                 "required": [
@@ -324,7 +352,8 @@
                 "rule_type",
                 "values"
             ],
-            "allowAdditionalProperties": false
+            "additionalProperties": false,
+            "type": "object"
         },
         "PropertyStringArray": {
             "properties": {
@@ -363,10 +392,11 @@
                 "allow_additional",
                 "elements"
             ],
-            "allowAdditionalProperties": false
+            "additionalProperties": false,
+            "type": "object"
         },
         "PropertyObjectType": {
-            "description": "The _ref property must resolve to an object of one of the listed in value.",
+            "description": "The _ref property must point at an object of the type given in value, or one of the types listed in values.",
             "properties": {
                 "rule_type": {
                     "type": "string",
@@ -374,13 +404,32 @@
                 },
                 "value": {
                     "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "minItems": 1
                 }
             },
             "required": [
-                "rule_type",
-                "value"
+                "rule_type"
             ],
-            "allowAdditionalProperties": false
+            "additionalProperties": false,
+            "type": "object",
+            "oneOf": [
+                {
+                    "required": [
+                        "value"
+                    ]
+                },
+                {
+                    "required": [
+                        "values"
+                    ]
+                }
+            ]
         },
         "PropertyReferenceTypeList": {
             "description": "The _refs property must resolve to at least one of the listed value.",
@@ -397,7 +446,7 @@
                 "required_matches": {
                     "type": "integer",
                     "default": 1,
-                    "mininum": 1
+                    "minimum": 1
                 },
                 "values": {
                     "type": "array",
@@ -411,7 +460,8 @@
                 "rule_type",
                 "values"
             ],
-            "allowAdditionalProperties": false
+            "additionalProperties": false,
+            "type": "object"
         },
         "PropertyObjectArray": {
             "properties": {
@@ -465,7 +515,8 @@
                 "rule_type",
                 "object_rules"
             ],
-            "allowAdditionalProperties": false
+            "additionalProperties": false,
+            "type": "object"
         }
     }
 }

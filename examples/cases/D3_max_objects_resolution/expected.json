@@ -1,0 +1,53 @@
+{
+  "description": "Resolved objects count toward max_objects. Resolution stops, and the document is rejected, as soon as one more resolved object would pass the limit.",
+  "profile": "profile.json",
+  "cache": "cache",
+  "runs": [
+    {
+      "document": "report_only.json",
+      "result": "accept",
+      "options": {
+        "max_depth": 2,
+        "max_objects": 3
+      }
+    },
+    {
+      "document": "report_only.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "object_limit_exceeded",
+          "stix_id": "identity--a5cb248f-0b93-50d6-8914-d2c45aa2a089",
+          "details": {
+            "max_objects": 2,
+            "stage": "resolution"
+          }
+        }
+      ],
+      "exact_error_count": 1,
+      "options": {
+        "max_depth": 2,
+        "max_objects": 2
+      }
+    },
+    {
+      "document": "report_only.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "object_limit_exceeded",
+          "stix_id": "incident--a5a03c30-16ec-5004-8589-e590537c1a4d",
+          "details": {
+            "max_objects": 1,
+            "stage": "resolution"
+          }
+        }
+      ],
+      "exact_error_count": 1,
+      "options": {
+        "max_depth": 2,
+        "max_objects": 1
+      }
+    }
+  ]
+}

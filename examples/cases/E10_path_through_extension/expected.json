@@ -1,0 +1,20 @@
+{
+  "description": "property_path can go through extensions, as in basic_incident_schema.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_missing_field.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "stix_id": "incident--c7280c0f-56b8-53a2-acdf-98ed7b161a51"
+        }
+      ]
+    }
+  ]
+}

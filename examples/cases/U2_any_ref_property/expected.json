@@ -1,0 +1,231 @@
+{
+  "description": "Every _ref and _refs property is collected for resolution, at any depth: object_refs, created_by_ref, object_marking_refs, refs inside extensions and embedded refs such as sighting_of_ref, not only relationship source_ref and target_ref. The test store can resolve the 'store attack' attack pattern only.",
+  "cache": "cache",
+  "runs": [
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_default.json",
+      "store_called": false
+    },
+    {
+      "document": "report_object_refs_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "report",
+          "stix_id": "report--77d70056-cc87-5ab1-b1ff-c6142f62c674",
+          "path": "object_refs",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "incident--92678006-46ef-5aab-a205-eb0054a503e9"
+          }
+        }
+      ],
+      "profile": "profile_default.json",
+      "exact_error_count": 1,
+      "store_called": false
+    },
+    {
+      "document": "created_by_ref_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "incident",
+          "stix_id": "incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc",
+          "path": "created_by_ref",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_default.json",
+      "exact_error_count": 1,
+      "store_called": false
+    },
+    {
+      "document": "extension_refs_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "incident",
+          "stix_id": "incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb",
+          "path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"
+          }
+        }
+      ],
+      "profile": "profile_default.json",
+      "exact_error_count": 1,
+      "store_called": false
+    },
+    {
+      "document": "marking_refs_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "incident",
+          "stix_id": "incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5",
+          "path": "object_marking_refs",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "marking-definition--6e31007b-6ae6-59fe-a89b-e69864b5d1f0"
+          }
+        }
+      ],
+      "profile": "profile_default.json",
+      "exact_error_count": 1,
+      "store_called": false
+    },
+    {
+      "document": "sighting_of_ref_in_store.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "sighting",
+          "stix_id": "sighting--28878da5-636f-5135-abb4-1dfc75f0f47f",
+          "path": "sighting_of_ref",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "attack-pattern--cb74989f-74f8-5d23-8312-a822527a8b6e"
+          }
+        }
+      ],
+      "profile": "profile_default.json",
+      "exact_error_count": 1,
+      "store_called": false
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "report_object_refs_external.json",
+      "result": "accept",
+      "profile": "profile_allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "created_by_ref_external.json",
+      "result": "accept",
+      "profile": "profile_allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "extension_refs_external.json",
+      "result": "accept",
+      "profile": "profile_allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "marking_refs_external.json",
+      "result": "accept",
+      "profile": "profile_allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "sighting_of_ref_in_store.json",
+      "result": "accept",
+      "profile": "profile_allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve_external.json",
+      "store_called": false
+    },
+    {
+      "document": "report_object_refs_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "report",
+          "stix_id": "report--77d70056-cc87-5ab1-b1ff-c6142f62c674",
+          "path": "object_refs",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "incident--92678006-46ef-5aab-a205-eb0054a503e9"
+          }
+        }
+      ],
+      "profile": "profile_resolve_external.json",
+      "exact_error_count": 1,
+      "store_called": true
+    },
+    {
+      "document": "created_by_ref_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "incident",
+          "stix_id": "incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc",
+          "path": "created_by_ref",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve_external.json",
+      "exact_error_count": 1,
+      "store_called": true
+    },
+    {
+      "document": "extension_refs_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "incident",
+          "stix_id": "incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb",
+          "path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"
+          }
+        }
+      ],
+      "profile": "profile_resolve_external.json",
+      "exact_error_count": 1,
+      "store_called": true
+    },
+    {
+      "document": "marking_refs_external.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "incident",
+          "stix_id": "incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5",
+          "path": "object_marking_refs",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "marking-definition--6e31007b-6ae6-59fe-a89b-e69864b5d1f0"
+          }
+        }
+      ],
+      "profile": "profile_resolve_external.json",
+      "exact_error_count": 1,
+      "store_called": true
+    },
+    {
+      "document": "sighting_of_ref_in_store.json",
+      "result": "accept",
+      "profile": "profile_resolve_external.json",
+      "store_called": true
+    }
+  ]
+}

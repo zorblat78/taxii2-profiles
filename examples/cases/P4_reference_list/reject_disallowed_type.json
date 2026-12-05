@@ -1,0 +1,51 @@
+{
+  "type": "bundle",
+  "id": "bundle--71e688ae-56aa-5a7b-93bb-3637a02240ae",
+  "objects": [
+    {
+      "type": "report",
+      "spec_version": "2.1",
+      "id": "report--112ac084-4717-5c3d-bb57-5a8697292b15",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "object_refs": [
+        "indicator--36f6b9d6-1a0f-5d88-8efe-789f59b9e388",
+        "malware--488bc3f9-f618-596d-9566-f23596f04aa7",
+        "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"
+      ],
+      "name": "p4-b",
+      "published": "2026-01-01T00:00:00.000Z",
+      "report_types": [
+        "incident"
+      ]
+    },
+    {
+      "type": "indicator",
+      "spec_version": "2.1",
+      "id": "indicator--36f6b9d6-1a0f-5d88-8efe-789f59b9e388",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "pattern": "[ipv4-addr:value = '10.0.0.1']",
+      "pattern_type": "stix",
+      "valid_from": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "type": "malware",
+      "spec_version": "2.1",
+      "id": "malware--488bc3f9-f618-596d-9566-f23596f04aa7",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Malware 1",
+      "is_family": false
+    },
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Victim 1",
+      "identity_class": "organization"
+    }
+  ]
+}

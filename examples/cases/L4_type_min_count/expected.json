@@ -1,0 +1,24 @@
+{
+  "description": "Type min_count is enforced.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_two.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_one.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "impact",
+          "details": {
+            "required": 2,
+            "found": 1
+          }
+        }
+      ]
+    }
+  ]
+}

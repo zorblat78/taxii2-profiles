@@ -1,0 +1,22 @@
+{
+  "description": "single with allow_additional false: a reference outside the targets is reported whole.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_wrong_target.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_embedded",
+          "additional_values": [
+            "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "description": "A rule's max_count is enforced.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_one.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_two.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "rule_name": "availability",
+          "details": {
+            "max_count": 1,
+            "found": 2
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "description": "With allow_additional true, unlisted types are fine.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_unlisted_malware.json",
+      "result": "accept"
+    }
+  ]
+}

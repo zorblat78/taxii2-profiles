@@ -1,0 +1,10 @@
+{
+  "description": "With allow_additional true, values outside the targets are fine.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_extra_ref.json",
+      "result": "accept"
+    }
+  ]
+}

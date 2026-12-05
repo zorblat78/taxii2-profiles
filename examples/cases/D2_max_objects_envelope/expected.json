@@ -1,0 +1,35 @@
+{
+  "description": "max_objects caps how many objects are analyzed. An envelope with more objects is rejected before any rule runs. The default is no limit.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "three_objects.json",
+      "result": "accept"
+    },
+    {
+      "document": "three_objects.json",
+      "result": "accept",
+      "options": {
+        "max_objects": 3
+      }
+    },
+    {
+      "document": "three_objects.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "object_limit_exceeded",
+          "details": {
+            "max_objects": 2,
+            "found": 3,
+            "stage": "envelope"
+          }
+        }
+      ],
+      "exact_error_count": 1,
+      "options": {
+        "max_objects": 2
+      }
+    }
+  ]
+}

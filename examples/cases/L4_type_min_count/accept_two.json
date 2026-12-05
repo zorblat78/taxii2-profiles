@@ -1,0 +1,22 @@
+{
+  "type": "bundle",
+  "id": "bundle--b2f8f1d0-fa40-5fa8-ab06-8171f5744ba0",
+  "objects": [
+    {
+      "type": "impact",
+      "spec_version": "2.1",
+      "id": "impact--ca671a8e-d77a-5f5d-a549-bed703f2a0ba",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "impact_category": "availability"
+    },
+    {
+      "type": "impact",
+      "spec_version": "2.1",
+      "id": "impact--8d217cd5-4828-54a5-95a5-d0f13d1ee943",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "impact_category": "confidentiality"
+    }
+  ]
+}

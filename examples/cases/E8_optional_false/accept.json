@@ -1,0 +1,44 @@
+{
+  "type": "bundle",
+  "id": "bundle--c1724b5c-95ce-5d0d-864f-f7ad9b66ea45",
+  "objects": [
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--6c67f4f8-9bf4-544a-b3fb-b7a257f17d45",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Attack 1"
+    },
+    {
+      "type": "observed-data",
+      "spec_version": "2.1",
+      "id": "observed-data--6add6d32-d9f9-50e0-90ba-1912292539ec",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "first_observed": "2026-01-01T00:00:00.000Z",
+      "last_observed": "2026-01-01T00:00:00.000Z",
+      "number_observed": 1,
+      "object_refs": [
+        "email-addr--a403b9bc-4fab-5686-be5d-44a5d4ea5740"
+      ]
+    },
+    {
+      "type": "email-addr",
+      "spec_version": "2.1",
+      "id": "email-addr--a403b9bc-4fab-5686-be5d-44a5d4ea5740",
+      "value": "a@example.com"
+    },
+    {
+      "type": "sighting",
+      "spec_version": "2.1",
+      "id": "sighting--e68a1741-440d-5168-9169-d9560af7a2bf",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "sighting_of_ref": "attack-pattern--6c67f4f8-9bf4-544a-b3fb-b7a257f17d45",
+      "observed_data_refs": [
+        "observed-data--6add6d32-d9f9-50e0-90ba-1912292539ec"
+      ]
+    }
+  ]
+}

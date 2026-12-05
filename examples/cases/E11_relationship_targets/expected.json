@@ -1,0 +1,22 @@
+{
+  "description": "Embedded rules can target relationship ids assigned by relationship_rules.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "missing_values": [
+            "relationship--68756c68-98a5-5d70-8052-423e198d3688"
+          ]
+        }
+      ]
+    }
+  ]
+}

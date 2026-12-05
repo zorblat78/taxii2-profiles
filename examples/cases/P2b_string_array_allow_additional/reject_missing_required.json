@@ -1,0 +1,18 @@
+{
+  "type": "bundle",
+  "id": "bundle--91d45494-d679-56a6-863f-d573e6ac56d1",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--69308ff7-468c-5810-8f85-1d7d46857e28",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "p2b-b",
+      "identity_class": "individual",
+      "roles": [
+        "ceo"
+      ]
+    }
+  ]
+}

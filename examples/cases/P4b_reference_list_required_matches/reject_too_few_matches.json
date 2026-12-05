@@ -1,0 +1,41 @@
+{
+  "type": "bundle",
+  "id": "bundle--2dda162e-fbfb-557b-bf9e-13d90fe70227",
+  "objects": [
+    {
+      "type": "report",
+      "spec_version": "2.1",
+      "id": "report--436c4c7a-2a3f-526d-9cb4-fb6e22b2e668",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "object_refs": [
+        "indicator--36f6b9d6-1a0f-5d88-8efe-789f59b9e388",
+        "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"
+      ],
+      "name": "p4b-b",
+      "published": "2026-01-01T00:00:00.000Z",
+      "report_types": [
+        "incident"
+      ]
+    },
+    {
+      "type": "indicator",
+      "spec_version": "2.1",
+      "id": "indicator--36f6b9d6-1a0f-5d88-8efe-789f59b9e388",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "pattern": "[ipv4-addr:value = '10.0.0.1']",
+      "pattern_type": "stix",
+      "valid_from": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Victim 1",
+      "identity_class": "organization"
+    }
+  ]
+}

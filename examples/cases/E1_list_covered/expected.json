@@ -1,0 +1,23 @@
+{
+  "description": "list + covered: every target must be referenced by at least one source object.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_unreferenced_sco.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "path": "object_refs",
+          "missing_values": [
+            "user-account--19330378-9f85-5344-81f2-c30c9001d3f2"
+          ]
+        }
+      ]
+    }
+  ]
+}

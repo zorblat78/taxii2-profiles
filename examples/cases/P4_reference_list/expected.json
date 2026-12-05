@@ -1,0 +1,20 @@
+{
+  "description": "reference_list: every ref must be an allowed type unless allow_additional; a missing property never matches.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_disallowed_type.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,993 @@
+{
+  "description": "Every combination of resolve_external (unset, false, true) and unresolved_object_behavior (unset, forbidden, allowed, counted) against the same six envelopes. The cache folder (cache/) can resolve the 'store victim' identity but not the 'external victim'. Identity is limited to 1..2 objects so counting resolved and unresolved objects is visible.",
+  "cache": "cache",
+  "runs": [
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-unset.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-forbidden.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_type",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_type",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-counted.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "accept",
+      "profile": "profile_resolve-unset_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-unset_behavior-counted.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-unset.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-unset.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-forbidden.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 2
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-forbidden.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_type",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891",
+          "details": {
+            "reason": "unresolved_type",
+            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-allowed.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-counted.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "accept",
+      "profile": "profile_resolve-false_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-false_behavior-counted.json",
+      "store_called": false,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-unset.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-unset.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-unset.json",
+      "store_called": true,
+      "exact_error_count": 2
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-unset.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-unset.json",
+      "store_called": true
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-unset.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-forbidden.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-forbidden.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-forbidden.json",
+      "store_called": true,
+      "exact_error_count": 2
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_ref",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-forbidden.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-forbidden.json",
+      "store_called": true
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-forbidden.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-allowed.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-allowed.json",
+      "store_called": true
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-allowed.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "obj_type": "relationship",
+          "stix_id": "relationship--c05f70d0-9539-53bf-b4e5-7b011a386014",
+          "details": {
+            "reason": "unresolved_type",
+            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-allowed.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-allowed.json",
+      "store_called": true
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-allowed.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "all_present.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-counted.json",
+      "store_called": false
+    },
+    {
+      "document": "unresolved_not_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-counted.json",
+      "store_called": true
+    },
+    {
+      "document": "unresolved_required.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-counted.json",
+      "store_called": true
+    },
+    {
+      "document": "unresolved_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-counted.json",
+      "store_called": true,
+      "exact_error_count": 1
+    },
+    {
+      "document": "resolvable_within_limit.json",
+      "result": "accept",
+      "profile": "profile_resolve-true_behavior-counted.json",
+      "store_called": true
+    },
+    {
+      "document": "resolvable_over_limit.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "identity",
+          "rule_name": "max_count",
+          "details": {
+            "max_count": 2,
+            "found": 3
+          }
+        }
+      ],
+      "profile": "profile_resolve-true_behavior-counted.json",
+      "store_called": true,
+      "exact_error_count": 1
+    }
+  ]
+}

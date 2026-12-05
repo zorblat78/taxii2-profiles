@@ -1,0 +1,25 @@
+{
+  "description": "Type max_count is enforced and reported once with the final count.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_one.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_two.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_type",
+          "obj_type": "incident",
+          "details": {
+            "max_count": 1,
+            "found": 2
+          }
+        }
+      ],
+      "exact_error_count": 1
+    }
+  ]
+}

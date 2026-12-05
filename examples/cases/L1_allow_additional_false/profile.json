@@ -1,0 +1,7 @@
+{
+  "allow_additional": false,
+  "object_limits": {
+    "incident": {},
+    "identity": {}
+  }
+}

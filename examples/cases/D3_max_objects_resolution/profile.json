@@ -1,0 +1,11 @@
+{
+  "resolve_external": true,
+  "object_limits": {
+    "report": {
+      "min_count": 1
+    },
+    "incident": {
+      "min_count": 1
+    }
+  }
+}

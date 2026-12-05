@@ -1,0 +1,63 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "incidents",
+          "ids": [
+            "incident"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "identity": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "victims",
+          "ids": [
+            "victim"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    }
+  },
+  "relationship_rules": [
+    {
+      "name": "first rule",
+      "ids": [
+        "r1"
+      ],
+      "relationship_type": "impacts",
+      "source_ids": [
+        "incident"
+      ],
+      "target_ids": [
+        "victim"
+      ],
+      "source_coverage": "partial",
+      "target_coverage": "partial",
+      "allow_passthrough": true
+    },
+    {
+      "name": "second rule",
+      "ids": [
+        "r2"
+      ],
+      "relationship_type": "impacts",
+      "source_ids": [
+        "incident"
+      ],
+      "target_ids": [
+        "victim"
+      ],
+      "source_coverage": "covered",
+      "target_coverage": "partial"
+    }
+  ]
+}

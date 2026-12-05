@@ -1,0 +1,22 @@
+{
+  "description": "list + full: every source object must reference every target.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_missing_impact.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "missing_values": [
+            "impact--8d217cd5-4828-54a5-95a5-d0f13d1ee943"
+          ]
+        }
+      ]
+    }
+  ]
+}

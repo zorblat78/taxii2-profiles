@@ -1,0 +1,11 @@
+{
+  "description": "Unknown top-level keys are rejected by the schema.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": null,
+      "result": "template_error",
+      "contains": "not_a_setting"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "object_limits": {
+    "impact": {
+      "min_count": 2
+    }
+  }
+}

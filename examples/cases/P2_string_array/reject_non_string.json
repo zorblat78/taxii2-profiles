@@ -1,0 +1,19 @@
+{
+  "type": "bundle",
+  "id": "bundle--b5cafaa8-2f61-5f4f-8684-3c1c0decd8eb",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--aac6bec8-b932-55aa-828e-b05c9c94fb97",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "p2-d",
+      "identity_class": "individual",
+      "roles": [
+        "responder",
+        5
+      ]
+    }
+  ]
+}

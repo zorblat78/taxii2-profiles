@@ -1,0 +1,15 @@
+{
+  "type": "bundle",
+  "id": "bundle--9750acaf-08f8-517c-a628-6c2e6bfaf9d4",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--412c8e49-4f21-589c-ae64-b8afe3c5ec49",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "p2-e",
+      "identity_class": "individual"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "type": "identity",
+  "spec_version": "2.1",
+  "id": "identity--a5cb248f-0b93-50d6-8914-d2c45aa2a089",
+  "created": "2026-01-01T00:00:00.000Z",
+  "modified": "2026-01-01T00:00:00.000Z",
+  "name": "Author in store",
+  "identity_class": "organization"
+}

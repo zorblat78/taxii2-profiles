@@ -1,0 +1,22 @@
+{
+  "description": "single + covered: every attack pattern must be the sighting_of_ref of some sighting.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_unreferenced_attack.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "missing_values": [
+            "attack-pattern--2786d4c6-0114-5aca-92c3-1270700686bd"
+          ]
+        }
+      ]
+    }
+  ]
+}

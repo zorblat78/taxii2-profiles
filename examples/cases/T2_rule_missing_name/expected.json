@@ -1,0 +1,11 @@
+{
+  "description": "Every id_map rule needs a name.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": null,
+      "result": "template_error",
+      "contains": "name"
+    }
+  ]
+}

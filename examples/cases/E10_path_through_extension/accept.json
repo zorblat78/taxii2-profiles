@@ -1,0 +1,30 @@
+{
+  "type": "bundle",
+  "id": "bundle--01ababe8-829e-57f9-b5fb-7f6f8c0aeb85",
+  "objects": [
+    {
+      "type": "impact",
+      "spec_version": "2.1",
+      "id": "impact--ca671a8e-d77a-5f5d-a549-bed703f2a0ba",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "impact_category": "availability"
+    },
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--d201e2e9-5ef1-5b37-a594-d01d9df73350",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "E10",
+      "extensions": {
+        "extension-definition--ef765651-680c-498d-9894-99799f2fa126": {
+          "extension_type": "property-extension",
+          "impact_refs": [
+            "impact--ca671a8e-d77a-5f5d-a549-bed703f2a0ba"
+          ]
+        }
+      }
+    }
+  ]
+}

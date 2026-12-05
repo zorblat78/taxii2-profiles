@@ -1,0 +1,30 @@
+{
+  "type": "bundle",
+  "id": "bundle--fd63c469-4eb6-56ca-912c-8bdf7ac05978",
+  "objects": [
+    {
+      "type": "incident",
+      "spec_version": "2.1",
+      "id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "Incident 1"
+    },
+    {
+      "type": "report",
+      "spec_version": "2.1",
+      "id": "report--77d70056-cc87-5ab1-b1ff-c6142f62c674",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "object_refs": [
+        "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+        "incident--92678006-46ef-5aab-a205-eb0054a503e9"
+      ],
+      "name": "u2-rep",
+      "published": "2026-01-01T00:00:00.000Z",
+      "report_types": [
+        "incident"
+      ]
+    }
+  ]
+}

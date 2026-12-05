@@ -1,0 +1,24 @@
+{
+  "description": "relationship_type is part of the rule; a related-to relationship does not satisfy an impacts rule.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_related_to.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_relationship",
+          "stix_id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+          "details": {
+            "side": "source",
+            "coverage": "full"
+          }
+        }
+      ]
+    }
+  ]
+}

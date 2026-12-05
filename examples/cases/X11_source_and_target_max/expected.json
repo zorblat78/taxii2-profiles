@@ -1,0 +1,40 @@
+{
+  "description": "source_max and target_max limit matching relationships per object.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_source_max.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_relationship",
+          "stix_id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+          "details": {
+            "reason": "source_max",
+            "max": 1,
+            "found": 2
+          }
+        }
+      ]
+    },
+    {
+      "document": "reject_target_max.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "forbidden_relationship",
+          "stix_id": "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98",
+          "details": {
+            "reason": "target_max",
+            "max": 1,
+            "found": 2
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "type": "bundle",
+  "id": "bundle--4b9257ef-520d-5813-abcc-943e367cd67d",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--edc1fa19-d9a3-55eb-ac86-1cd39c521351",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "name": "p2-a",
+      "identity_class": "individual",
+      "roles": [
+        "responder",
+        "analyst"
+      ]
+    }
+  ]
+}

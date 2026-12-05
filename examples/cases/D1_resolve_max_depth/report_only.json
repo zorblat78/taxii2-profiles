@@ -1,0 +1,21 @@
+{
+  "type": "bundle",
+  "id": "bundle--414167d3-4b7c-56ef-adda-fda904a803d8",
+  "objects": [
+    {
+      "type": "report",
+      "spec_version": "2.1",
+      "id": "report--70004233-49d1-5aea-9122-5ed1124c85e8",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "object_refs": [
+        "incident--a5a03c30-16ec-5004-8589-e590537c1a4d"
+      ],
+      "name": "depth-report",
+      "published": "2026-01-01T00:00:00.000Z",
+      "report_types": [
+        "incident"
+      ]
+    }
+  ]
+}

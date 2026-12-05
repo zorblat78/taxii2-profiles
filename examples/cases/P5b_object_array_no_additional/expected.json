@@ -1,0 +1,20 @@
+{
+  "description": "object_array with allow_additional false rejects elements that match no object rule.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_cage_only.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_cage_and_duns.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "subject"
+        }
+      ]
+    }
+  ]
+}

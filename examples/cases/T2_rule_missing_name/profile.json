@@ -1,0 +1,15 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "ids": [
+            "i"
+          ],
+          "min_count": 1
+        }
+      ]
+    }
+  }
+}

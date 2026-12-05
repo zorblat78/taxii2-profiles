@@ -1,0 +1,10 @@
+{
+  "description": "Relationships are not subject to allow_additional or object_limits.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_with_relationship.json",
+      "result": "accept"
+    }
+  ]
+}

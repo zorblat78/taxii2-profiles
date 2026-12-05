@@ -1,0 +1,10 @@
+{
+  "description": "A minimal valid template loads and accepts a matching envelope.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "description": "A rule's max_count cannot exceed its type's max_count, for any rule (not only the last).",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": null,
+      "result": "template_error",
+      "contains": "rule 'a'"
+    }
+  ]
+}

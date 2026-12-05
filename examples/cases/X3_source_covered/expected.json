@@ -1,0 +1,24 @@
+{
+  "description": "source_coverage covered: every incident needs at least one matching relationship.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_uncovered_incident.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_relationship",
+          "stix_id": "incident--64637add-4c61-5ec9-8dc1-b82f460a4b73",
+          "details": {
+            "side": "source",
+            "coverage": "covered"
+          }
+        }
+      ]
+    }
+  ]
+}

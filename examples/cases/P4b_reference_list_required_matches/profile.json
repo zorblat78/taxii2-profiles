@@ -1,0 +1,28 @@
+{
+  "object_limits": {
+    "report": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "subject",
+          "ids": [
+            "subject"
+          ],
+          "min_count": 1,
+          "max_count": null,
+          "property_rules": {
+            "object_refs": {
+              "rule_type": "reference_list",
+              "values": [
+                "indicator",
+                "malware"
+              ],
+              "allow_additional": true,
+              "required_matches": 2
+            }
+          }
+        }
+      ]
+    }
+  }
+}

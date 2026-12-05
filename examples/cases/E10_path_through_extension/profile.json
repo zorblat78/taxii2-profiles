@@ -1,0 +1,40 @@
+{
+  "object_limits": {
+    "incident": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "incident",
+          "ids": [
+            "incident"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "impact": {
+      "id_map": [
+        {
+          "name": "impacts",
+          "ids": [
+            "impact"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    }
+  },
+  "embedded_references": [
+    {
+      "id": "incident",
+      "coverage": "full",
+      "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
+      "rule_type": "list",
+      "target_ids": [
+        "impact"
+      ]
+    }
+  ]
+}

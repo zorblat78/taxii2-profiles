@@ -1,0 +1,54 @@
+{
+  "object_limits": {
+    "sighting": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "sighting",
+          "ids": [
+            "sighting"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "attack-pattern": {
+      "id_map": [
+        {
+          "name": "attack",
+          "ids": [
+            "attack"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    },
+    "observed-data": {
+      "id_map": [
+        {
+          "name": "observation",
+          "ids": [
+            "obs"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    }
+  },
+  "embedded_references": [
+    {
+      "id": "sighting",
+      "coverage": "partial",
+      "allow_additional": false,
+      "optional": true,
+      "property_path": "observed_data_refs",
+      "rule_type": "list",
+      "target_ids": [
+        "obs"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "description": "A type's min_count cannot be lower than the sum of its rules' min_counts.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": null,
+      "result": "template_error",
+      "contains": "sum of the min_counts"
+    }
+  ]
+}

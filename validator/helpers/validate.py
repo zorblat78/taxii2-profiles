@@ -2,13 +2,14 @@
 """STIX Template Validator CLI.
 
 This CLI is a thin wrapper around STIXTemplateValidator.
-Can be run directly: python validator/helpers/validate.py
-Or imported as a module.
+Run it from the project root: python validator/helpers/validate.py -s schema.json -t <template> [-d <document>]
 """
 
+from __future__ import annotations
+
 import argparse
-import sys
 import json
+import sys
 from pathlib import Path
 
 # Setup path for imports
@@ -16,103 +17,142 @@ SCRIPT_DIR = Path(__file__).resolve().parent  # validator/helpers/
 VALIDATOR_DIR = SCRIPT_DIR.parent  # validator/
 PROJECT_ROOT = VALIDATOR_DIR.parent  # project root
 
-# Ensure project root is in path for package imports
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-# Also ensure validator dir is available for direct imports
-if str(VALIDATOR_DIR) not in sys.path:
-    sys.path.insert(0, str(VALIDATOR_DIR))
+from jsonschema import ValidationError  # noqa: E402
+from validator.STIXTemplateValidator import STIXTemplateValidator, DEFAULT_MAX_DEPTH  # noqa: E402
 
-from validator.STIXTemplateValidator import STIXTemplateValidator
+OK = "✓"
+FAIL = "✗"
 
 
-def main() -> int:
+def _print(text: str = "") -> None:
+    """Print, falling back to ASCII markers on consoles that cannot show them."""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        print(text.replace(OK, "OK").replace(FAIL, "X"))
+
+
+def _load(path: str, label: str):
+    try:
+        with open(path, 'rt', encoding='utf-8') as fh:
+            return json.load(fh)
+    except Exception as exc:
+        _print(f"{FAIL} Failed to load {label} file '{path}': {exc}")
+        return None
+
+
+def _non_negative_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a whole number, got '{value}'")
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {number}")
+    return number
+
+
+def _positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a whole number, got '{value}'")
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more, got {number}")
+    return number
+
+
+def _existing_dir(value: str) -> str:
+    if not Path(value).is_dir():
+        raise argparse.ArgumentTypeError(f"folder not found: '{value}'")
+    return value
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description='Validate TAXII template schemas and STIX documents',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''
-Examples:
-  python validate.py -s schema.json -t ../examples/basic_incident/basic_incident_schema.json
-  python validate.py -s schema.json -t ../examples/basic_incident/basic_incident_schema.json -d stix_document.json
+Examples (from the project root):
+  python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json
+  python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json -d examples/stix/incident_ransom_report.json
+  python validator/helpers/validate.py -s schema.json -t <template> -d <document> --store-dir <cache folder> --max-depth 2
         '''
     )
+    parser.add_argument('-s', '--schema', required=True, help='Path to the TAXII Template Schema JSON file')
+    parser.add_argument('-t', '--template', required=True, help='Path to the template JSON file to validate')
+    parser.add_argument('-d', '--document', help='Path to the STIX document (TAXII envelope, bundle or object list) to validate')
+    parser.add_argument('-v', '--verbose', action='store_true', help='Show structured details for each error')
+    parser.add_argument('--json', action='store_true', help='Print the result as JSON instead of text')
+    parser.add_argument('--max-depth', type=_non_negative_int, default=DEFAULT_MAX_DEPTH, metavar='N',
+                        help='Levels of references to resolve when the template sets resolve_external '
+                             f'(default {DEFAULT_MAX_DEPTH}; 0 resolves nothing). Keep this small to limit resource use.')
+    parser.add_argument('--max-objects', type=_positive_int, default=None, metavar='N',
+                        help='Most objects (envelope plus resolved) to analyze; larger documents are rejected (default: no limit)')
+    parser.add_argument('--store-dir', type=_existing_dir, default=None, metavar='DIR',
+                        help='Folder of <STIX id>.json files used to resolve referenced objects that are not in '
+                             'the document, when the template sets resolve_external (default: none)')
+    args = parser.parse_args(argv)
 
-    parser.add_argument(
-        '-s', '--schema',
-        required=True,
-        help='Path to the TAXII Template Schema JSON file'
-    )
-    parser.add_argument(
-        '-t', '--template',
-        required=True,
-        help='Path to the template schema JSON file to validate'
-    )
-    parser.add_argument(
-        '-d', '--document',
-        help='Path to the STIX document JSON file to validate'
-    )
-    args = parser.parse_args()
-
-    try:
-        with open(args.schema, 'rt', encoding='utf-8') as fh:
-            schema_data = json.load(fh)
-    except Exception as exc:
-        print(f"ERROR: Failed to load schema file: {exc}", file=sys.stderr)
+    schema_data = _load(args.schema, "schema")
+    template_data = _load(args.template, "template")
+    if schema_data is None or template_data is None:
         return 1
 
-    try:
-        with open(args.template, 'rt', encoding='utf-8') as fh:
-            template_data = json.load(fh)
-    except Exception as exc:
-        print(f"ERROR: Failed to load template file: {exc}", file=sys.stderr)
-        return 1
+    result = {"template": args.template, "template_valid": False, "template_errors": [],
+              "document": args.document, "document_valid": None, "document_errors": []}
 
     try:
-        validator = STIXTemplateValidator(schema_data, template_data)
+        validator = STIXTemplateValidator(schema_data, template_data,
+                                          max_depth=args.max_depth, max_objects=args.max_objects,
+                                          local_store_dir=args.store_dir)
+        result["template_valid"] = True
+    except ValidationError as exc:
+        result["template_errors"] = [line for line in str(exc.message).splitlines()[1:] if line] or [str(exc.message)]
     except Exception as exc:
-        print(f"ERROR: Failed to initialize validator: {exc}", file=sys.stderr)
-        return 1
+        result["template_errors"] = [str(exc)]
 
-    print("=" * 70)
-    print("VALIDATING TEMPLATE SCHEMA")
-    print(f"Template Schema: {args.template}")
-    print("=" * 70)
-    
-
-    print("Template schema is VALID\n")
-
-    if args.document:
-        print("=" * 70)
-        print("VALIDATING STIX DOCUMENT")
-        print("=" * 70)
-        print(f"STIX Document: {args.document}")
-
-        try:
-            with open(args.document, 'r', encoding='utf-8') as fh:
-                document_data = json.load(fh)
-        except Exception as exc:
-            print(f"ERROR: Failed to load STIX document file: {exc}", file=sys.stderr)
+    if result["template_valid"] and args.document:
+        document_data = _load(args.document, "STIX document")
+        if document_data is None:
             return 1
-
         errors = validator.validate_stix_document(document_data)
-        if errors:
-            print("STIX document is INVALID\n")
-            _print_errors(errors)
-            return 1
+        result["document_valid"] = not errors
+        result["document_errors"] = [e.to_dict() for e in errors]
 
-        print("STIX document is VALID\n")
+    passed = result["template_valid"] and result["document_valid"] is not False
 
-    print("=" * 70)
-    print("All validations passed!")
-    print("=" * 70)
-    return 0
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return 0 if passed else 1
 
-def _print_errors(errors: list) -> None:
-    print("Errors:")
-    for idx, error in enumerate(errors, 1):
-        print(f"  {idx}. {error}")
-    print()
+    _print("=" * 70)
+    _print(f"Template: {args.template}")
+    if result["template_valid"]:
+        _print(f"{OK} Template is VALID")
+    else:
+        _print(f"{FAIL} Template is INVALID")
+        for idx, err in enumerate(result["template_errors"], 1):
+            _print(f"  {idx}. {err}")
+
+    if args.document and result["template_valid"]:
+        _print("-" * 70)
+        _print(f"STIX document: {args.document}")
+        if result["document_valid"]:
+            _print(f"{OK} STIX document is VALID")
+        else:
+            _print(f"{FAIL} STIX document is INVALID")
+            for idx, err in enumerate(result["document_errors"], 1):
+                _print(f"  {idx}. {err['message']}")
+                if args.verbose:
+                    details = {k: v for k, v in err.items() if k != 'message' and v not in (None, [], {}, "")}
+                    _print(f"     {json.dumps(details)}")
+
+    _print("=" * 70)
+    _print(f"{OK} All validations passed" if passed else f"{FAIL} Validation failed")
+    return 0 if passed else 1
 
 
 if __name__ == '__main__':

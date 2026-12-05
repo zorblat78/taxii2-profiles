@@ -1,0 +1,32 @@
+{
+  "object_limits": {
+    "identity": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "subject",
+          "ids": [
+            "subject"
+          ],
+          "min_count": 1,
+          "max_count": null,
+          "property_rules": {
+            "roles": {
+              "rule_type": "string_array",
+              "allow_additional": false,
+              "elements": [
+                {
+                  "value": "responder",
+                  "required": true
+                },
+                {
+                  "value": "analyst"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

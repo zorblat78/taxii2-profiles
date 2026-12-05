@@ -1,0 +1,10 @@
+{
+  "description": "partial coverage on both sides requires nothing.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_no_relationships.json",
+      "result": "accept"
+    }
+  ]
+}

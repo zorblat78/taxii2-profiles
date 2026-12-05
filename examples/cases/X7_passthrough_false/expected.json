@@ -1,0 +1,17 @@
+{
+  "description": "Without allow_passthrough, a relationship matched by one rule is not seen by later rules.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "reject.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_relationship",
+          "rule_name": "second rule",
+          "stix_id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02"
+        }
+      ]
+    }
+  ]
+}

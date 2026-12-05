@@ -45,7 +45,13 @@
             "id": "identity--a5c6d789-252b-4551-a2d3-3741b6a52d8a",
             "created": "2026-05-28T00:56:24.870677Z",
             "modified": "2026-05-28T00:56:24.870677Z",
-            "name": "Fake Company"
+            "name": "Fake Company",
+            "external_references": [
+                {
+                    "source_name": "cage_code",
+                    "external_id": "0FAKE"
+                }
+            ]
         },
         {
             "type": "relationship",
@@ -355,16 +361,6 @@
             "modified": "2023-05-02T20:00:00.0002Z",
             "source_ref": "task--8824b710-60eb-4e00-9e1e-e1b4a40c9a62",
             "target_ref": "event--c2f7f70d-5022-43cb-b2e0-18ae0a172122",
-            "relationship_type": "related-to"
-        },
-        {
-            "type": "relationship",
-            "spec_version": "2.1",
-            "id": "relationship--449c26bb-06c5-49a1-8b0e-2916b4eed8db",
-            "created": "2023-05-02T20:00:00.0002Z",
-            "modified": "2023-05-02T20:00:00.0002Z",
-            "source_ref": "report--44ad868e-75c6-4f52-80d7-edd090bedc58",
-            "target_ref": "incident--b754abee-6de5-4b4e-8125-8dab1ca199fe",
             "relationship_type": "related-to"
         }
     ]

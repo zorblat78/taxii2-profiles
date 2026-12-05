@@ -1,0 +1,41 @@
+{
+  "object_limits": {
+    "report": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "report",
+          "ids": [
+            "report"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "impact": {
+      "id_map": [
+        {
+          "name": "impacts",
+          "ids": [
+            "impact"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    }
+  },
+  "embedded_references": [
+    {
+      "id": "report",
+      "coverage": "full",
+      "allow_additional": false,
+      "property_path": "object_refs",
+      "rule_type": "list",
+      "target_ids": [
+        "impact"
+      ]
+    }
+  ]
+}

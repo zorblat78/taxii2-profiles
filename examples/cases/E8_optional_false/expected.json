@@ -1,0 +1,25 @@
+{
+  "description": "optional false: every object missing the field is reported, not just the first.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_two_missing.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "stix_id": "sighting--64a4164d-03fc-5fc3-8295-d2c008f6592b"
+        },
+        {
+          "error_type": "missing_embedded",
+          "stix_id": "sighting--774662fb-42b9-53ba-9196-128e52de3f30"
+        }
+      ],
+      "exact_error_count": 2
+    }
+  ]
+}

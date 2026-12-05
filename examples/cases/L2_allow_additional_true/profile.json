@@ -1,0 +1,6 @@
+{
+  "allow_additional": true,
+  "object_limits": {
+    "incident": {}
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "description": "relationship cannot be an object_limits key; use relationship_rules.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": null,
+      "result": "template_error"
+    }
+  ]
+}

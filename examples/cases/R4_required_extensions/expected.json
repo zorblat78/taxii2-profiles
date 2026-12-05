@@ -1,0 +1,20 @@
+{
+  "description": "Objects missing a required extension do not match the rule.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_with_extension.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_without_extension.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "no_match",
+          "rule_name": "extended incident"
+        }
+      ]
+    }
+  ]
+}
