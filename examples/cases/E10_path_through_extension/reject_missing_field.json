@@ -8,7 +8,15 @@
       "id": "impact--ca671a8e-d77a-5f5d-a549-bed703f2a0ba",
       "created": "2026-01-01T00:00:00.000Z",
       "modified": "2026-01-01T00:00:00.000Z",
-      "impact_category": "availability"
+      "impact_category": "availability",
+      "extensions": {
+        "extension-definition--7cc33dd6-f6a1-489b-98ea-522d351d71b9": {
+          "extension_type": "new-sdo"
+        },
+        "availability-ext": {
+          "availability_impact": 50
+        }
+      }
     },
     {
       "type": "incident",
@@ -19,7 +27,9 @@
       "name": "E10",
       "extensions": {
         "extension-definition--ef765651-680c-498d-9894-99799f2fa126": {
-          "extension_type": "property-extension"
+          "extension_type": "property-extension",
+          "determination": "confirmed",
+          "investigation_status": "open"
         }
       }
     }

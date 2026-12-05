@@ -1,172 +1,97 @@
-# Implementation update (2026-12-05)
-
-The plan in `validator-plan.md` has been implemented. The status tables below describe the code before this update. All 249 tests pass (`python -m pytest validator`): 17 in `test_validator.py` (original profiles plus CLI) and 232 in `test_cases.py` (202 case runs across 60 folders in `examples/cases`, plus resolution, limit and local store unit tests).
-
-**Done:** every item in Phases 0 to 5, the `examples/cases` layout and the case-driven harness, plus Jeff's follow-ups:
-- `resolve_external` and `unresolved_object_behavior` at the top level, with an object-set builder that runs before the type stage, so resolved and `counted` objects count toward limits.
-- References are collected from every `_ref` and `_refs` property at any depth (including extensions), not only `source_ref` / `target_ref`. Resolved objects are scanned recursively up to `max_depth` levels, with cycle protection.
-- `ObjectStore` interface with the `NullObjectStore` placeholder as the default. Case tests resolve through cache folders (see below); unit tests also use a dict-backed store that records calls.
-- `U_resolve_external_matrix`: all 12 combinations of `resolve_external` (unset, false, true) and `unresolved_object_behavior` (unset, forbidden, allowed, counted) against six envelopes (72 runs). `U2_any_ref_property` covers refs outside relationships.
-
-**Resolution limits (Jeff, 2026-12-05):**
-- `max_depth` (validator argument and CLI `--max-depth`, default 1) caps how many levels of references are resolved when `resolve_external` is true. 0 resolves nothing. Invalid values raise `ValueError` (library) or exit with code 2 (CLI).
-- `max_objects` (validator argument and CLI `--max-objects`, default no limit, positive integers only) caps how many objects are analyzed. An envelope over the limit is rejected before any rule runs, and resolution stops as soon as one more resolved object would pass it. Both raise the new `object_limit_exceeded` error.
-- Cases `D1_resolve_max_depth`, `D2_max_objects_envelope` and `D3_max_objects_resolution`, plus unit and CLI tests. 235 tests pass in total.
-
-**Local cache folder (Jeff, 2026-12-05):**
-- `LocalFolderObjectStore` reads `<STIX id>.json` files from a folder. A file can hold the object itself, or a bundle, envelope or list that contains it. Only well-formed STIX ids are looked up, so an id can never point outside the folder. Missing, unreadable or mismatched files count as not found.
-- `STIXTemplateValidator(..., local_store_dir=...)` and CLI `--store-dir DIR` use it. If an `object_store` is also passed, the folder is checked first (`ChainedObjectStore`). A folder that does not exist raises `ValueError` (library) or exits with code 2 (CLI).
-- The case harness now resolves through cache folders: the four resolution cases (`U_resolve_external_matrix`, `U2_any_ref_property`, `D1_resolve_max_depth`, `D3_max_objects_resolution`) keep their objects in `cache/<STIX id>.json` instead of `store.json`, and pass the folder with `local_store_dir`, the same way a caller would. Unit and CLI tests cover the store directly. 249 tests pass in total.
-
-**Choices made while implementing (easy to change):**
-- Unresolved references raise a new error type, `unresolved_reference`, naming the referring object and the property path.
-- An `id_map` rule with no `min_count` now defaults to 1, matching the schema default (the code used 0). All existing profiles set it explicitly.
-- A rule `max_count` of `null` under a bounded type is allowed (the type limit still applies); only an integer above the type's `max_count` is an error.
-- `referenced_type` accepts `value` (one type) or `values` (several).
-- `source_additional` / `target_additional` only reject a relationship that no rule matches, so a later fallback rule can still accept it.
-- `stix2validator` was imported but never called, and it needs a package (`cpe`) that failed to build here. I removed the import. STIX spec validation is not part of the validator.
-- Existing examples changed: the identity in `incident_ransom_report.json` and `incident_ransom_no_report.json` now has a `cage_code` external reference. `object_array` rules are now enforced, and without it the "CAGE Identity" rule correctly fails.
-
-**Still open:**
-- TAXII-backed store, to sit behind the local cache folder in a `ChainedObjectStore`, and writing fetched objects back to the cache.
-- `validator/temp.json` is unused scratch data and can be deleted.
-
----
-
 # STIX Template Validator: implementation status
 
-Reviewed 2026-12-04 against commit "Working through initial relationship testing logic" on `main`.
+Updated 2026-12-05. This describes the code as committed after the validator plan (`validator-plan.md`) and Jeff's follow-up requests were implemented.
 
-**How this was checked.** I read `validator/README.md`, `schema.json`, every file under `validator/` and `examples/`, then ran the existing suite and a set of probe scripts that change one thing at a time in the example envelopes. The existing suite passes (8 of 8, Python 3.11, with `stix2validator` stubbed because it is imported but never used). The probes are what surfaced most of the gaps below: several features look implemented but never actually reject anything.
+**How to check it.** From the repo root, run `python -m pytest validator`. All 318 tests pass:
+- 20 in `validator/test_validator.py`: the original profile and envelope tests, plus the CLI tests.
+- 298 in `validator/test_cases.py`: 219 case runs across the 62 folders in `examples/cases`, plus 79 unit and example checks for resolution, batched lookups, limits, the local folder store, the STIX id format and STIX spec validation.
 
-Legend: **Done** works as described and has a test. **Partial** some of it works, or it works but is untested. **Missing** no code. **Broken** code exists but gives wrong results.
+Legend: **Done** means it works as described and has at least one test. **Open** means it is not built yet.
 
 ## Summary
 
 | Area | Status |
 |---|---|
-| Template schema validation (step 1) | Partial |
-| Object limits by type (steps 2 and 3) | Mostly done, needs tests |
-| ID map rules (step 4) | Partial, `id_required` missing |
-| Property rules used by ID and relationship rules | Partial, two of five broken |
-| Relationship rules (step 5) | Broken, most options unimplemented |
-| Embedded / referenced object rules (step 6) | Partial, `single` crashes |
-| Structured error reporting | Mostly done |
-| CLI | Partial, README out of date |
-| Library API | Works, but README describes a different API |
-| `resolve_external` | Missing: read but ignored; planned as a recursive object-set builder with a placeholder store first, TAXII and local cache stores later |
+| Template schema validation (README step 1) | Done |
+| Object set building and external resolution | Done (placeholder and local folder stores), TAXII store open |
+| Unresolved references (`unresolved_object_behavior`) | Done |
+| Resolution limits (`max_depth`, `max_objects`) | Done |
+| Object limits by type (steps 2 and 3) | Done |
+| ID map rules and `id_required` (step 4) | Done |
+| Property rules (all five types) | Done |
+| Relationship rules (step 5) | Done |
+| Embedded / referenced object rules (step 6) | Done |
+| Structured error reporting | Done |
+| CLI | Done |
+| Library API and READMEs | Done |
+| STIX spec validation (stix2-validator) with extension schemas | Done |
 
-## 1. Template schema validation (README step 1)
+## Validation pipeline
 
-| Task | Status | Evidence |
+`validate_stix_document` runs these steps in order. It accepts a TAXII envelope, a bundle or a plain list of objects (case `V1_input_shapes`).
+
+| Step | What it does | Cases |
 |---|---|---|
-| Validate template against `schema.json` | Done | `_load_template` runs `Draft202012Validator` (`STIXTemplateValidator.py:69-75`). |
-| Type `min_count` >= sum of rule `min_count`s | Done | `STIXTemplateValidator.py:83-97`. No example or test. |
-| Rule `max_count` <= type `max_count` | Broken | The check at line 93 sits outside the `for id_rule` loop, so only the last rule is checked, and it treats a rule `max_count` of `null` as 0. Probe: a rule with `max_count: 5` under a type with `max_count: 1` loads without error. |
-| Schema keyword correctness | Broken | The property rule definitions use `allowAdditionalProperties`, which is not a JSON Schema keyword, so extra keys are never rejected. `embedded_references.target_ids` uses `minContains` instead of `minItems`. `relationship_type` has a default of the string `"null"`. |
-| Reject `relationship` as an `object_limits` key | Done | `patternProperties` `^(?!relationship).+` plus `additionalProperties: false`. No test. |
-| `validate_template_schema()` reloads cleanly | Partial | It calls `_load_template` again without resetting `object_property_map`, so rules from an earlier template can linger. |
+| 0. Object limit | An envelope with more than `max_objects` objects is rejected with a single `object_limit_exceeded` error before anything else runs. | D2 |
+| 0b. STIX spec | Every envelope object is checked with stix2-validator against the STIX 2.1 schemas and MUST rules, and, with an extension folder (`--extensions` / `extension_dir`), against the schemas of the extensions it uses. It also checks that an `impact`'s `impact_category` matches its category extension (`<category>-ext` present, and no other defined category extension). Problems raise `invalid_stix` and stop validation. Resolved objects are checked the same way after step 2. Schema `$ref`s to raw.githubusercontent.com resolve from local files (bundled core schemas and the extension folder), so no network is needed. The incident extension suite is in `extensions/incident-ef7`, copied unchanged from oasis-open/cti-stix-common-objects. | S1, P2 |
+| 1. Template | The template is validated against `schema.json` when the validator is built. The checks are: type `min_count` is at least the sum of its rule `min_count`s, a rule `max_count` is not above its type's `max_count`, `relationship` is not used as an `object_limits` key, and unknown keys are rejected. A bad template raises `jsonschema.ValidationError`. | T1–T9 |
+| 2. Object set | Every `_ref` and `_refs` value is collected, at any depth and inside extensions, from envelope objects. This covers `object_refs`, `created_by_ref`, `object_marking_refs`, `sighting_of_ref` and the rest, not only relationship `source_ref` / `target_ref`. A value counts as a reference only if it is a whole STIX id: lowercase type segments separated by single hyphens (digits allowed after the first letter, for `ipv4-addr` and `x509-certificate`), then `--`, then a UUID (`is_stix_id` in `validator/ObjectStore.py`, shared with the folder store). When `resolve_external` is true, ids that are not in the envelope are looked up in the object store one level at a time: every unknown id at a level is gathered first, into a set of ids per STIX type (`Dict[str, Set[str]]`, so ids are deduplicated and counted per type), and fetched in one `get_many` call, so nothing waits on a lookup per id. Each id is asked for at most once. This repeats up to `max_depth` levels and has cycle protection. Before each lookup, the batch size (the most it can return) is added to the objects already collected; if that would pass `max_objects`, the document is rejected without calling the store. Resolved objects are validated and counted like envelope objects. | U2, D1, D3, D4 |
+| 3. Unresolved references | Handled by the top-level `unresolved_object_behavior`. Unset means everything must be in the envelope or resolvable. `forbidden` rejects any unresolved reference. `allowed` accepts it if no type or relationship rule requires the object. `counted` accepts it and counts it toward limits. Rejections raise `unresolved_reference`. | U matrix (72 runs) |
+| 4. Type limits | Covers `allow_additional`, type `max_count` (one error per type, not one per extra object) and type `min_count`. Relationships are exempt. | L1–L5 |
+| 5. ID map rules | Rules are checked in order and the first match wins. The step covers rule `min_count` / `max_count` (`min_count` defaults to 1, as in the schema), `required_extensions` and property rules. `id_required` rejects objects that match no rule (`unmatched_object`). | R1–R5 |
+| 6. Property rules | Five rule types: `enum`; `string_array` (`elements`, `required`, `allow_additional`); `referenced_type` (exact type match, `value` or `values`); `reference_list` (`required_matches`, `allow_additional`); and `object_array` (`object_rules`, `allow_additional`). A missing property fails the rule. | P1–P6 |
+| 7. Relationship rules | Covers `relationship_type`, explicit or rule-based `source_ids` / `target_ids`, and `full` / `covered` / `partial` coverage for each source and target. It also covers `allow_passthrough`, `source_additional` / `target_additional`, `source_max` / `target_max`, `allow_additional_relationships`, relationship property rules, and assigning rule ids from fallback rules. | X1–X12 |
+| 8. Embedded references | `list` and `single` rule types, `full` / `covered` / `partial` coverage, `optional`, `allow_additional`, paths through extensions, and relationship ids as targets. | E1–E11 |
 
-## 2. Object limits by type (README steps 2 and 3)
+## Object stores (`validator/ObjectStore.py`)
 
-| Task | Status | Evidence |
+| Store | Status | Notes |
 |---|---|---|
-| Read `object_limits` and `allow_additional` | Done | `STIXTemplateValidator.py:77-81`. |
-| 3a. `allow_additional: false` rejects unlisted types | Done, untested | `_load_objects_by_type` lines 147-155. No example has an unlisted type: every type in the example envelopes is listed in both incident profiles. |
-| 3b. Type `max_count` | Done | Lines 159-169. Only `max_count: 0` is tested (report in the no-report profile). When exceeded by more than one, it emits one error per extra object (probe returned "2 > 1" and "3 > 1" separately). |
-| 3c. Type `min_count` | Done | Lines 171-182. Tested by `observed_data_report` against both incident profiles. |
-| Relationships exempt from type limits | Done | Lines 147 and 161. |
+| `ObjectStore` interface | Done | `get(stix_id) -> dict or None`, and `get_many(ids) -> {id: object}`, which the validator calls once per level. The default `get_many` calls `get` for each id; a remote store overrides it to fetch in bulk or in parallel. |
+| `NullObjectStore` | Done | This is the default. It resolves nothing, so `resolve_external` can be switched on and off and every unresolved behaviour can be tested. |
+| `LocalFolderObjectStore` | Done | Reads `<folder>/<STIX id>.json`, where the file holds the object, or a bundle, envelope or list that contains it. Only well-formed `type--UUID` ids are looked up, so a reference cannot read outside the folder. A missing file, bad JSON or a mismatched id counts as not found. Used by `local_store_dir=` and CLI `--store-dir`. The case tests resolve through each case's `cache/` folder. |
+| `ChainedObjectStore` | Done | Tries stores in order, sending each store one batch of the ids the earlier stores did not have. It is used automatically when both `local_store_dir` and `object_store` are passed, with the folder first. |
+| TAXII-backed store | **Open** | It should take TAXII client arguments (server, API root, collection, credentials) and implement `get_many` as one request per level (TAXII 2.1 `match[id]` with a comma-separated list, paged), or as parallel requests. |
+| Cache write-back | **Open** | Objects fetched from TAXII should be written to the local folder so later runs find them there. |
 
-## 3. ID map rules (README step 4)
+## Resolution limits
 
-| Task | Status | Evidence |
+| Setting | Default | Notes |
 |---|---|---|
-| Rules processed in order, first match wins | Done, untested | `_load_objects_by_id` pops each matched object (lines 194-219). No example has an object that could match two rules. |
-| 4b. Rule `max_count` | Done, untested | Lines 230-237. |
-| 4c. Rule `min_count` | Done, untested in isolation | Lines 222-229. Only fires indirectly today. |
-| `required_extensions` | Done | Line 199. Exercised by the incident rule, but no reject case. |
-| 4d. `id_required` | **Missing** | `id_required` is in the schema but never read in the code. Probe: setting `id_required: true` on `report` (which has no `id_map`) still accepts. |
-| Stage gating | Done | ID matching and relationships only run if the type stage had no errors (line 127). |
+| `max_depth` / `--max-depth N` | 1 | The number of reference levels that are resolved when `resolve_external` is true. 0 resolves nothing. Must be a whole number of 0 or more. |
+| `max_objects` / `--max-objects N` | no limit | The most objects, envelope plus resolved, that are analyzed. Must be 1 or more. Exceeding it raises `object_limit_exceeded`, and `details.stage` is `envelope` or `resolution`. At the resolution stage the check runs before each lookup, counting every id in the batch, so a lookup that could pass the limit is never made; `details` lists `pending_refs`, `pending_by_type` (unique ids per STIX type), `requested`, `analyzed` and `level`. |
 
-## 4. Property rules (used by ID rules and relationship rules)
+Invalid values raise `ValueError` in the library and exit with code 2 on the CLI. The same applies to a `--store-dir` folder that does not exist.
 
-| Rule type | Status | Evidence |
-|---|---|---|
-| `enum` | Done | Line 275-276. Missing property fails (compares `""`). |
-| `string_array` | Partial | Only checks every item is a string (line 278). Ignores `elements`, `elements[].required` and `allow_additional`. A missing property passes. |
-| `referenced_type` | Broken | Uses substring matching (`ref_id in value`), so `"id"` matches `"identity"`. A missing property passes because `""` is in every string. |
-| `reference_list` | Partial | Missing property fails and every ref must be in `values`. Ignores `allow_additional` and `required_matches`. |
-| `object_array` | **Broken** | The code reads `property_rule["property_rules"]`, but the schema and both profiles use `object_rules`. The inner rules are never applied, so this always matches. Probe: an identity whose only external reference is `duns` still matches the "CAGE Identity" rule. The example identity has no `external_references` at all and still matches. `allow_additional` is ignored. |
+## CLI (`validator/helpers/validate.py`)
 
-## 5. Relationship rules (README step 5)
+Done. The options are `-s`, `-t`, `-d`, `-v` (structured details for each error), `--json`, `--max-depth`, `--max-objects` and `--store-dir`. The output uses ✓ / ✗ markers and falls back to ASCII on consoles that cannot show them. Exit codes: 0 pass, 1 validation failure, 2 bad arguments. Template errors are reported on their own, without a misleading "VALID" line.
 
-| Task | Status | Evidence |
-|---|---|---|
-| Relationships pulled out and indexed by source/target | Done | Lines 121-124. |
-| Resolve `source_ids` / `target_ids` to objects | **Broken** | `_convert_ids` (lines 313-321) adds to `all_obj_ids` instead of `converted_ids` and returns the empty set. Any rule with explicit ids checks nothing. Probe: deleting the incident `impacts` identity relationship from `incident_ransom_report.json` is still accepted, although the rule says `source_coverage: full`. |
-| `relationship_type` filter | **Missing** | The rule field is never read; only `property_rules` are checked. Probe: changing the relationship to `related-to` is still accepted. |
-| `full` coverage | Broken | `dict.fromkeys(source_refs, set(target_refs))` shares one set across every key, so one relationship clears the requirement for all sources. Probe: two observed-data objects each linked to a different SCO pass a `full` rule. |
-| `covered` coverage | Partial | Logic is right but unreachable for explicit ids because of `_convert_ids`. |
-| `partial` coverage | Done | Nothing tracked, which is the intent. |
-| Assign rule `ids` to matched relationships | Partial | Only happens in the explicit-id branch (lines 371-373). The null/null fallback rule never assigns its ids. |
-| `allow_passthrough` | **Missing** | Not read. Matched relationships are never removed, so every rule sees every relationship (always passthrough). |
-| `allow_additional_relationships` | **Missing** | Not read. The `forbidden_relationship` error type is defined but never raised. |
-| `source_additional` / `target_additional` | **Missing** | Not read. |
-| `source_max` / `target_max` | **Missing** | Not read. |
-| Error detail | Partial | One error per missing id, but each carries the whole `missing_sources` dict rather than its own entry. |
-| Unresolved references (`resolve_external` + `unresolved_object_behavior`) | **Missing** | Jeff decided on a top-level `unresolved_object_behavior` setting next to `resolve_external`; unset means everything must be present or resolvable. Neither is in the code; see Phase 3 of the plan. The leftover `report--44ad... -> incident` relationship was removed from `incident_ransom_no_report.json`. |
+## Error reporting (`validator/ProfileValidationError.py`)
 
-## 6. Embedded / referenced object rules (README step 6)
+Done. The error types are `missing_type`, `forbidden_type`, `no_match`, `unmatched_object`, `object_limit_exceeded`, `unresolved_reference`, `missing_relationship`, `forbidden_relationship`, `missing_embedded` and `forbidden_embedded`. `to_dict()` and equality include `missing_values` and `additional_values`. The `forbodden_relationship` typo and the mutable default arguments are fixed.
 
-The README calls these `referenced_objects`; the schema and code call them `embedded_references`.
+## Examples and tests
 
-| Task | Status | Evidence |
-|---|---|---|
-| Rules processed in order, path lookup through nested keys | Done | `_get_referenced_field`; the incident profile uses a path through an extension. |
-| `list` + `covered` | Done, untested | Probe: removing an SCO from `object_refs` is rejected correctly. |
-| `list` + `full` | Done | Exercised by the incident profiles. Failure is reported as `forbidden_embedded` with no values, rather than as missing values. |
-| `partial` | Done, untested | |
-| `single` rule type | **Broken** | With `coverage: full` it crashes (`UnboundLocalError: item`, line 503). With a forbidden value it iterates the string, so the error lists characters (`-, 1, 2, ... t, y`). |
-| `optional` | Partial | A missing required field `break`s out of the loop, so later objects under the same rule are never checked. |
-| `allow_additional` | Done, untested | |
-| Coverage error object | Broken | Uses the leftover `obj` from the loop (wrong type and no id) and prints it to stdout (`print(obj)` at line 472). |
-| Targets that are relationship ids | Untested | The README says relationship ids are available to step 6. No example. |
+- `examples/profiles` and `examples/stix` hold the original three profiles and three envelopes. The identities in both incident envelopes have a `cage_code` external reference, because the "CAGE Identity" `object_array` rule is now enforced.
+- Every `impact`, `event` and `task` object in the examples declares its extension definition from the incident extension suite, and every `impact` also carries its category extension (for example `availability-ext`). A test scans all example files for this, so the spec check validates them against the extension schemas.
+- `examples/cases/<id>/` holds one feature per folder: a profile, the documents, an `expected.json` that lists runs and expected results, and a `cache/` folder where objects need to resolve. `examples/README.md` explains the format and lists every case. `examples/mapping.md` maps the original examples to cases.
+- `validator/test_cases.py` turns every run into a pytest test, so adding a case folder adds tests without code changes.
 
-## 7. Error reporting
+## Choices made while implementing (easy to change)
 
-| Task | Status | Evidence |
-|---|---|---|
-| Structured errors with type, rule, id, path, details | Done | `ProfileValidationError`. |
-| Human readable messages | Done | `message` property. Messages say `'None'` when no id is set. |
-| Serialization and equality | Partial | `to_dict()` and `__eq__` omit `missing_values` and `additional_values`. Mutable default arguments for both lists. |
-| Error type list | Partial | Contains the typo `forbodden_relationship`; `forbidden_relationship` is never raised. |
+- Unresolved references raise their own error type, `unresolved_reference`, which names the referring object and the property path.
+- An `id_map` rule without `min_count` defaults to 1, matching the schema. The old code used 0.
+- A rule `max_count` of `null` under a bounded type is allowed, because the type limit still applies.
+- `referenced_type` accepts `value` (one type) or `values` (several).
+- `source_additional` / `target_additional` only reject a relationship that no rule matches, so a later fallback rule can still accept it.
+- STIX spec validation uses `stix2-validator` 3.3.2 (it now installs cleanly). It is on by default; `--no-stix-validation` / `stix_validation=False` turns it off. Its warnings (for example open-vocabulary values) are not reported, only errors.
+- The supported Python version is 3.9+, and the dependencies are in `validator/requirements.txt` (`jsonschema`, `stix2-validator`, `pytest`).
 
-## 8. CLI and library (README Usage)
+## Still open
 
-| Task | Status | Evidence |
-|---|---|---|
-| CLI location | Mismatch | README says `python validate.py`; the script is `validator/helpers/validate.py`. |
-| `-s`, `-t`, `-d` | Done | |
-| `-v, --verbose` | **Missing** | Not defined, so argparse errors if it is passed. |
-| Template validation output | Partial | Errors surface only as "Failed to initialize validator"; the "Template schema is VALID" line is printed unconditionally after that. |
-| ✓ / ✗ markers, error paths, expected values | Missing | Plain text only. |
-| Exit codes 0 / 1 | Done | |
-| README examples paths | Wrong | `examples/basic_incident/...` does not exist; profiles live in `examples/profiles/`. |
-| Library API in README | Wrong | README shows `from stix_validator import ...`, a one-argument constructor and `(is_valid, errors)` tuples from `validate_stix_document`. The real class needs `(schema, template)` and returns a list of `ProfileValidationError`. |
-| STIX spec validation | Missing | `stix2validator` is imported but never called and is not in `requirements.txt`, so a clean install fails at import. |
-| Python 3.7+ | Wrong | `List[...] | Dict[...]` in a signature needs 3.10+. |
-| Repo hygiene | Partial | Root `README.md` is empty, `validator/temp.json` is scratch data, and `examples/README.md` describes a folder-per-schema layout that does not exist. |
+1. **TAXII-backed object store**, sitting behind the local cache folder in a `ChainedObjectStore`, with a bulk `get_many`. It should get CLI options for the server, API root, collection and credentials.
+2. **Cache write-back**, so objects fetched over TAXII are saved to the local folder as `<STIX id>.json`.
+3. **Spec validation speed.** stix2-validator rebuilds its schema validators for every object, so spec validation is the slowest step (roughly a few milliseconds per object). Caching validators per type would need changes in stix2-validator or a wrapper around its internals.
 
-## 9. Existing examples and tests
-
-| Profile | Envelope | Expected | Test |
-|---|---|---|---|
-| basic_incident_schema | incident_ransom_no_report | reject (missing report) | yes |
-| basic_incident_schema | incident_ransom_report | accept | yes |
-| basic_incident_schema | observed_data_report | reject (missing types) | yes |
-| basic_incident_schema_no_report | incident_ransom_no_report | accept | yes |
-| basic_incident_schema_no_report | incident_ransom_report | reject (report max 0) | yes |
-| basic_incident_schema_no_report | observed_data_report | reject | yes, twice (`test_sightings_vs_report` repeats it) |
-| sighting | observed_data_report | accept | yes |
-
-Every current reject case is decided in the type stage, so nothing today proves that ID rules, property rules, relationship rules or embedded rules can reject an envelope.
+The pre-implementation review from 2026-12-04, with its line-by-line findings, is in the history of this file. Every item it marked Missing, Partial or Broken has been addressed, and each one has a case in `examples/cases`.

@@ -1,0 +1,8 @@
+{
+  "type": "identity",
+  "spec_version": "2.1",
+  "id": "identity--5e100000-0000-4000-8000-000000000001",
+  "created": "2026-01-01",
+  "modified": "2026-01-01T00:00:00.000Z",
+  "name": "bad timestamp in cache"
+}

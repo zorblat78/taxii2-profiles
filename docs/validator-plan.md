@@ -1,6 +1,6 @@
 # Implementation update (2026-12-05)
 
-The plan below has been implemented. All 249 tests pass (`python -m pytest validator`): 17 in `test_validator.py` (original profiles plus CLI) and 232 in `test_cases.py` (202 case runs across 60 folders in `examples/cases`, plus resolution, limit and local store unit tests).
+The plan below has been implemented. All 318 tests pass (`python -m pytest validator`): 20 in `test_validator.py` (original profiles plus CLI) and 298 in `test_cases.py` (219 case runs across 62 folders in `examples/cases`, plus resolution, batching, limit, local store, STIX id format and spec validation unit tests).
 
 **Done:** every item in Phases 0 to 5, the `examples/cases` layout and the case-driven harness, plus Jeff's follow-ups:
 - `resolve_external` and `unresolved_object_behavior` at the top level, with an object-set builder that runs before the type stage, so resolved and `counted` objects count toward limits.
@@ -24,7 +24,7 @@ The plan below has been implemented. All 249 tests pass (`python -m pytest valid
 - A rule `max_count` of `null` under a bounded type is allowed (the type limit still applies); only an integer above the type's `max_count` is an error.
 - `referenced_type` accepts `value` (one type) or `values` (several).
 - `source_additional` / `target_additional` only reject a relationship that no rule matches, so a later fallback rule can still accept it.
-- `stix2validator` was imported but never called, and it needs a package (`cpe`) that failed to build here. I removed the import. STIX spec validation is not part of the validator.
+- STIX spec validation: originally removed because `stix2-validator` would not install; it now installs and is turned on (see `validator-status.md`).
 - Existing examples changed: the identity in `incident_ransom_report.json` and `incident_ransom_no_report.json` now has a `cage_code` external reference. `object_array` rules are now enforced, and without it the "CAGE Identity" rule correctly fails.
 
 **Still open:**

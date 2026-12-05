@@ -14,7 +14,9 @@
           "extension_type": "property-extension",
           "impact_refs": [
             "impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"
-          ]
+          ],
+          "determination": "confirmed",
+          "investigation_status": "open"
         }
       }
     }

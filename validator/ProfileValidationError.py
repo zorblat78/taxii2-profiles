@@ -36,6 +36,7 @@ class ProfileValidationError:
         'forbidden_relationship',  # a relationship is not allowed (limits, additional, unmatched)
         'unresolved_reference',    # a _ref/_refs value points at an object that is not present or resolvable
         'object_limit_exceeded',   # the envelope, or the envelope plus resolved objects, is over max_objects
+        'invalid_stix',            # an object fails STIX 2.1 specification validation (stix2-validator)
         'missing_embedded',        # an embedded reference is missing or does not cover its targets
         'forbidden_embedded',      # an embedded reference holds values that are not permitted
     }
@@ -126,10 +127,16 @@ class ProfileValidationError:
                 return f"STIX object '{self.stix_id}' is missing a required relationship ({side} {self.details.get('coverage', '')} coverage) for rule '{self.rule_name}'{suffix}."
             return f"Missing required relationship for rule '{self.rule_name}'."
 
+        if self.error_type == 'invalid_stix':
+            where = "resolved object" if self.details.get('stage') == 'resolution' else "STIX object"
+            return f"{where} '{self.stix_id}' is not valid STIX 2.1: {self.details.get('reason')}"
+
         if self.error_type == 'object_limit_exceeded':
             limit = self.details.get('max_objects')
             if self.details.get('stage') == 'resolution':
-                return f"Resolving '{self.stix_id}' would exceed the limit of {limit} objects that can be analyzed (max_objects)."
+                return (f"Looking up {self.details.get('requested')} referenced object(s) at level {self.details.get('level')} "
+                        f"could bring the total to {self.details.get('analyzed', 0) + self.details.get('requested', 0)}, "
+                        f"which exceeds the limit of {limit} objects that can be analyzed (max_objects). The lookup was not made.")
             return f"The document holds {self.details.get('found')} objects, which exceeds the limit of {limit} objects that can be analyzed (max_objects)."
 
         if self.error_type == 'unresolved_reference':

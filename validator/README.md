@@ -5,9 +5,10 @@ A Python tool for validating TAXII templates and the STIX content submitted agai
 ## How a document is validated
 
 0. **Object limit.** If `max_objects` is set and the envelope holds more objects than that, it is rejected (`object_limit_exceeded`) before anything else runs.
+0b. **STIX 2.1 specification check** (on by default). Every envelope object is checked with the OASIS [stix2-validator](https://github.com/oasis-open/cti-stix-validator) against the STIX 2.1 schemas and its "MUST" rules. With an extension folder (`--extensions`), objects that use an extension are also checked against that extension's schema, for example the incident extension in `extensions/incident-ef7`. Any problem rejects the document (`invalid_stix`) before the template rules run. Objects resolved in step 2 are checked the same way (`details.stage` is `resolution`). stix2-validator warnings (such as values outside an open vocabulary) are not reported. It also enforces one rule from the incident extension suite that stix2-validator cannot: an `impact`'s `impact_category` must match its category extension. If `impact_category` is set, the `<category>-ext` extension must be present, and any of the seven defined category extensions (`availability`, `confidentiality`, `economic`, `external`, `integrity`, `physical`, `traceability`) it carries must be the one its `impact_category` names.
 1. **Template check.** The template is validated against `schema.json`, then checked for rules the schema cannot express (a type's `min_count` must cover its rules' `min_count`s, no rule `max_count` above its type's `max_count`, and so on).
-2. **Build the object set.** Every `_ref` and `_refs` property of every object, at any depth (including inside extensions), is collected. Ids not in the envelope are:
-    - looked up in the object store when `resolve_external` is true. Resolved objects are added to the set, are scanned for their own references (recursively, up to `max_depth` levels, default 1), and are validated and counted like envelope objects. If resolving one more object would push the total past `max_objects`, resolution stops and the document is rejected (`object_limit_exceeded`).
+2. **Build the object set.** Every `_ref` and `_refs` property of every object, at any depth (including inside extensions), is collected. Only values that are STIX ids are collected: the object type is lowercase segments separated by single hyphens (starting with a letter; digits are allowed so `ipv4-addr` and `x509-certificate` work), then `--`, then a UUID in 8-4-4-4-12 hex form. The whole value must match (`is_stix_id` in `validator/ObjectStore.py`). Ids not in the envelope are:
+    - looked up in the object store when `resolve_external` is true. Lookups are batched: all unknown ids at one level are fetched together with one `get_many` call. Resolved objects are added to the set, are scanned for their own references (level by level, up to `max_depth` levels, default 1), and are validated and counted like envelope objects. Before each lookup, the validator adds the number of ids in the batch (the most the lookup can return) to the objects already collected. If that would pass `max_objects`, the document is rejected (`object_limit_exceeded`) without calling the store. The check counts ids asked for, not ids that turn out to exist.
     - otherwise, or if the store cannot find them, handled by `unresolved_object_behavior`:
         - unset or `forbidden`: the envelope is rejected (`unresolved_reference`).
         - `allowed`: accepted as long as the object's type (from its id) is permitted by `allow_additional` and `max_count`. It never satisfies a coverage requirement.
@@ -59,7 +60,7 @@ pip install -r validator/requirements.txt
 Run from the project root:
 
 ```bash
-python validator/helpers/validate.py -s schema.json -t <template.json> [-d <stix_document.json>] [-v] [--json] [--max-depth N] [--max-objects N] [--store-dir DIR]
+python validator/helpers/validate.py -s schema.json -t <template.json> [-d <stix_document.json>] [-v] [--json] [--max-depth N] [--max-objects N] [--store-dir DIR] [--extensions DIR] [--no-stix-validation]
 ```
 
 - `-s, --schema` (required): path to the TAXII Template Schema
@@ -68,7 +69,9 @@ python validator/helpers/validate.py -s schema.json -t <template.json> [-d <stix
 - `-v, --verbose` (optional): print the structured fields of each error
 - `--json` (optional): print the whole result as JSON
 - `--max-depth N` (optional): levels of references to resolve when the template sets `resolve_external`. Default `1` (only references made by envelope objects); `0` resolves nothing. Keep it small to reduce the risk of resource exhaustion from deep reference chains.
-- `--max-objects N` (optional): most objects (envelope plus resolved) to analyze; larger documents are rejected. Must be 1 or more. Default: no limit.
+- `--max-objects N` (optional): most objects (envelope plus resolved) to analyze. Larger documents are rejected, and a lookup that could take the total over the limit is never made. Must be 1 or more. Default: no limit.
+- `--extensions DIR` (optional): a folder of STIX extension schemas named `<extension-definition id>.json`, such as `extensions` (which holds the incident extension). Objects that use one of these extensions are also checked against its schema. The folder must exist.
+- `--no-stix-validation` (optional): skip the STIX 2.1 specification check and run only the template rules.
 - `--store-dir DIR` (optional): a local cache folder of `<STIX id>.json` files used to resolve referenced objects that are not in the document, when the template sets `resolve_external`. The folder must exist. Default: none (nothing resolves).
 
 Examples:
@@ -76,6 +79,7 @@ Examples:
 ```bash
 python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json
 python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json -d examples/stix/incident_ransom_report.json
+python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json -d examples/stix/incident_ransom_report.json --extensions extensions
 ```
 
 Output uses ✓ and ✗ markers and numbered error messages. Exit code `0` means everything passed and `1` means something failed.
@@ -107,11 +111,11 @@ for error in errors:
 
 ### Resolving external objects
 
-`STIXTemplateValidator(schema, template, object_store=None, max_depth=1, max_objects=None, local_store_dir=None)`. When the template sets `resolve_external` to true, ids that are not in the envelope are passed to `object_store.get(stix_id)`, which returns the object or `None`. The default store is `NullObjectStore`, a placeholder that resolves nothing. `max_depth` and `max_objects` work as the CLI options above; invalid values raise `ValueError`.
+`STIXTemplateValidator(schema, template, object_store=None, max_depth=1, max_objects=None, local_store_dir=None, stix_validation=True, extension_dir=None)`. `stix_validation` and `extension_dir` work as `--no-stix-validation` and `--extensions` above; a missing `extension_dir` raises `ValueError`. `validator.SpecValidator` can also be used on its own: `SpecValidator(extension_dir).validate_objects(objects)` returns a list of problems. When the template sets `resolve_external` to true, ids that are not in the envelope are looked up in the object store one level at a time. The validator first gathers every unknown id referenced by the current level into a set per STIX type (so each id is counted once and the number of objects of each type is known before anything is fetched), then asks for all of them in a single `object_store.get_many(ids)` call, which returns `{id: object}` for the ids it found. The objects found form the next level. Nothing waits on a lookup per id, so a remote store can fetch a whole level in one bulk request (for example TAXII 2.1 `match[id]=a,b,c`) or in parallel. The default store is `NullObjectStore`, a placeholder that resolves nothing. `max_depth` and `max_objects` work as the CLI options above; invalid values raise `ValueError`.
 
 `local_store_dir` (CLI `--store-dir`) points at a local cache folder. For each id the validator reads `<folder>/<STIX id>.json`, for example `identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb.json`. The file can hold the object itself, or a bundle, envelope or list containing it. Only well-formed STIX ids (`<type>--<UUID>`) are looked up, so a reference can never read a file outside the folder. A missing file, invalid JSON or a file without an object of that id counts as not found. If you pass both `local_store_dir` and `object_store`, the folder is checked first and `object_store` is tried for the rest. A folder that does not exist raises `ValueError`.
 
-The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullObjectStore`, `LocalFolderObjectStore` and `ChainedObjectStore`. To plug in your own source, subclass `ObjectStore`. A TAXII-backed store is planned (see `docs/validator-plan.md`).
+The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullObjectStore`, `LocalFolderObjectStore` and `ChainedObjectStore`. To plug in your own source, subclass `ObjectStore` and implement `get(stix_id)`. The default `get_many` calls `get` once per id; override it for bulk or concurrent fetching. `ChainedObjectStore.get_many` sends one batch to each store, holding only the ids the earlier stores did not have. A TAXII-backed store is planned (see `docs/validator-plan.md`).
 
 ## Error types
 
@@ -121,7 +125,8 @@ The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullO
 | `forbidden_type` | a type or rule is over its `max_count`, or a type is not allowed |
 | `no_match` | an `id_map` rule is under its `min_count` |
 | `unmatched_object` | an object of an `id_required` type matched no rule |
-| `object_limit_exceeded` | the envelope, or the envelope plus resolved objects, is over `max_objects` |
+| `invalid_stix` | an object is not valid STIX 2.1 according to stix2-validator (`details.reason` holds its message, `details.stage` is `envelope` or `resolution`) |
+| `object_limit_exceeded` | the envelope is over `max_objects`, or the next lookup could take the total over it (the lookup is not made; `details` lists `pending_refs`, `pending_by_type` (unique ids per STIX type), `requested`, `analyzed` and `level`) |
 | `unresolved_reference` | a `_ref` / `_refs` value is not in the envelope and could not be resolved or is not permitted |
 | `missing_relationship` | a relationship coverage requirement is not met |
 | `forbidden_relationship` | `source_max` / `target_max`, `source_additional` / `target_additional` or `allow_additional_relationships` was violated |

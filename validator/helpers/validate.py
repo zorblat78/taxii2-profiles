@@ -79,6 +79,7 @@ Examples (from the project root):
   python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json
   python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json -d examples/stix/incident_ransom_report.json
   python validator/helpers/validate.py -s schema.json -t <template> -d <document> --store-dir <cache folder> --max-depth 2
+  python validator/helpers/validate.py -s schema.json -t examples/profiles/basic_incident_schema.json -d examples/stix/incident_ransom_report.json --extensions extensions
         '''
     )
     parser.add_argument('-s', '--schema', required=True, help='Path to the TAXII Template Schema JSON file')
@@ -94,6 +95,11 @@ Examples (from the project root):
     parser.add_argument('--store-dir', type=_existing_dir, default=None, metavar='DIR',
                         help='Folder of <STIX id>.json files used to resolve referenced objects that are not in '
                              'the document, when the template sets resolve_external (default: none)')
+    parser.add_argument('--extensions', type=_existing_dir, default=None, metavar='DIR',
+                        help='Folder of STIX extension schemas named <extension-definition id>.json (for example '
+                             'extensions/incident-ef7). Objects using these extensions are also checked against them.')
+    parser.add_argument('--no-stix-validation', action='store_true',
+                        help='Skip STIX 2.1 specification validation (stix2-validator); only the template rules run')
     args = parser.parse_args(argv)
 
     schema_data = _load(args.schema, "schema")
@@ -107,7 +113,9 @@ Examples (from the project root):
     try:
         validator = STIXTemplateValidator(schema_data, template_data,
                                           max_depth=args.max_depth, max_objects=args.max_objects,
-                                          local_store_dir=args.store_dir)
+                                          local_store_dir=args.store_dir,
+                                          stix_validation=not args.no_stix_validation,
+                                          extension_dir=args.extensions)
         result["template_valid"] = True
     except ValidationError as exc:
         result["template_errors"] = [line for line in str(exc.message).splitlines()[1:] if line] or [str(exc.message)]

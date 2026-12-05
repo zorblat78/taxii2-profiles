@@ -1,0 +1,165 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema",
+    "$id": "https://raw.githubusercontent.com/oasis-open/cti-stix-common-objects/main/extension-definition-specifications/incident-ef7/extension-definition--ef765651-680c-498d-9894-99799f2fa126.json",
+    "title": "Incident Core Extension",
+    "description": "A core extension of the Incident object to allow core details of the Incident to be shared while tracking major details tied to the incident's timeline.  Multiple Incidents can be tied together via relationships if a higher degree of fidelity is needed across phases.",
+    "type": "object",
+    "allOf": [
+        {
+            "$ref": "https://raw.githubusercontent.com/oasis-open/cti-stix2-json-schemas/stix2.1/schemas/sdos/incident.json"
+        },
+        {
+            "properties": {
+                "extensions": {
+                    "additionalProperties": true,
+                    "properties": {
+                        "extension-definition--ef765651-680c-498d-9894-99799f2fa126": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "extension_type"
+                                , "determination"
+                                , "investigation_status"
+                            ],
+                            "properties": {
+                                "extension_type": {
+                                    "type": "string",
+                                    "description": "Defined by STIX 2.1 extension definition rules from 'extension-type-enum'.",
+                                    "enum": [
+                                        "property-extension"
+                                    ]
+                                },
+                                "scores": {
+                                    "type": "array",
+                                    "description": "A list of scores from various automated or manual mechanisms along with optional descriptions",
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["name", "value"],
+                                        "properties": {
+                                            "name" : {
+                                                "type": "string",
+                                                "description": "The name of the score.  This is normally a system or process name or some combination of these such as [Tool Name] Automated Exposure Score"
+                                            },
+                                            "value": {
+                                                "type": "number",
+                                                "description": "The numeric score."
+                                            },
+                                            "description": {
+                                                "type": "string",
+                                                "description": "An optional description about how this score was arrived at for systems that provide these"
+                                            }
+                                        }
+                                    }
+                                },
+                                "event_refs": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "string",
+                                        "$ref": "https://raw.githubusercontent.com/oasis-open/cti-stix2-json-schemas/stix2.1/schemas/common/identifier.json",
+                                        "pattern": "^event--"
+                                    }
+                                },
+                                "task_refs": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "string",
+                                        "$ref": "https://raw.githubusercontent.com/oasis-open/cti-stix2-json-schemas/stix2.1/schemas/common/identifier.json",
+                                        "pattern": "^task--"
+                                    }
+                                },
+                                "determination": {
+                                    "type": "string",
+                                    "description": "If the incident has been confirmed or is suspected.  If it is determined to be benign it is considered a false-positive.",
+                                    "enum": [
+                                        "blocked"
+                                        , "confirmed"
+                                        , "failed-attempt"
+                                        , "false-positive"
+                                        , "suspected"
+                                    ]
+                                },
+                                "impact_refs": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "description": "A list of the impacts of the incident",
+                                    "items": {
+                                        "type": "string",
+                                        "$ref": "https://raw.githubusercontent.com/oasis-open/cti-stix2-json-schemas/stix2.1/schemas/common/identifier.json",
+                                        "pattern": "^impact--"
+                                    }
+                                },
+                                "investigation_status": {
+                                    "type": "string",
+                                    "description": "The current status of the incident investigation. See incident-investigation-ov",
+                                    "$comment": "An Incident should be marked as New until some action is taken"
+                                },
+                                "incident_types": {
+                                    "type": "array",
+                                    "description": "This property uses an Open Vocabulary that specifies the type of incident that occurred, if applicable.  This is an open vocabulary and values SHOULD come from the incident-type-ov vocabulary.",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "detection_methods": {
+                                    "type": "array",
+                                    "description": "A list of strings containing what was used to detect the activity, ex. commercial tool names, techniques associated with proprietary solutions, human review, external sources, or other methods. See detection-methods-ov",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "criticality": {
+                                    "type": "integer",
+                                    "description": "How important this incident is to operations on a scale of 0 to 100.",
+                                    "minimum": 0,
+                                    "maximum": 100
+                                },
+                                "recoverability": {
+                                    "$ref": "#/definitions/Recoverability"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ],
+    "definitions": {
+        "Recoverability": {
+            "type": "string",
+            "description": "The scope of impact required to recover from an incident",
+            "enum": [
+                "not-applicable",
+                "regular",
+                "supplemented",
+                "extended",
+                "not-recoverable"
+            ],
+            "$comment": "This is a closed vocabulary (enumeration): non-applicable is an addition to what is found on https://us-cert.cisa.gov/incident-notification-guidelines for Incident reports that do not have associated recover costs.  For example a phishing email that was detected successfully."
+        },
+	"incident-investigation-ov": {
+	    "type": "string",
+	    "enum": [
+		"closed",
+		"new",
+		"open"
+	    ]
+	},
+	"detection-methods-ov": {
+	    "type": "string",
+	    "enum": [
+		"automated-tool",
+		"commercial-solution",
+		"external-notification",
+		"human-review",
+		"message-from-attacker",
+		"proprietary-solution",
+		"system-outage",
+		"user-reporting"
+	    ]
+	}
+   }
+}

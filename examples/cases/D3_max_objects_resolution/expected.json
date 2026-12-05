@@ -1,5 +1,5 @@
 {
-  "description": "Resolved objects count toward max_objects. Resolution stops, and the document is rejected, as soon as one more resolved object would pass the limit.",
+  "description": "Resolved objects count toward max_objects. Before each lookup the validator checks whether the objects already collected plus every id in the batch (the most the lookup could return) would pass the limit; if so it rejects the document without calling the store.",
   "profile": "profile.json",
   "cache": "cache",
   "runs": [
@@ -9,7 +9,15 @@
       "options": {
         "max_depth": 2,
         "max_objects": 3
-      }
+      },
+      "store_batches": [
+        [
+          "incident--a5a03c30-16ec-5004-8589-e590537c1a4d"
+        ],
+        [
+          "identity--a5cb248f-0b93-50d6-8914-d2c45aa2a089"
+        ]
+      ]
     },
     {
       "document": "report_only.json",
@@ -17,10 +25,18 @@
       "errors": [
         {
           "error_type": "object_limit_exceeded",
-          "stix_id": "identity--a5cb248f-0b93-50d6-8914-d2c45aa2a089",
           "details": {
             "max_objects": 2,
-            "stage": "resolution"
+            "stage": "resolution",
+            "level": 2,
+            "analyzed": 2,
+            "requested": 1,
+            "pending_refs": [
+              "identity--a5cb248f-0b93-50d6-8914-d2c45aa2a089"
+            ],
+            "pending_by_type": {
+              "identity": 1
+            }
           }
         }
       ],
@@ -28,7 +44,12 @@
       "options": {
         "max_depth": 2,
         "max_objects": 2
-      }
+      },
+      "store_batches": [
+        [
+          "incident--a5a03c30-16ec-5004-8589-e590537c1a4d"
+        ]
+      ]
     },
     {
       "document": "report_only.json",
@@ -36,10 +57,18 @@
       "errors": [
         {
           "error_type": "object_limit_exceeded",
-          "stix_id": "incident--a5a03c30-16ec-5004-8589-e590537c1a4d",
           "details": {
             "max_objects": 1,
-            "stage": "resolution"
+            "stage": "resolution",
+            "level": 1,
+            "analyzed": 1,
+            "requested": 1,
+            "pending_refs": [
+              "incident--a5a03c30-16ec-5004-8589-e590537c1a4d"
+            ],
+            "pending_by_type": {
+              "incident": 1
+            }
           }
         }
       ],
@@ -47,7 +76,9 @@
       "options": {
         "max_depth": 2,
         "max_objects": 1
-      }
+      },
+      "store_batches": [],
+      "store_called": false
     }
   ]
 }

@@ -1,0 +1,134 @@
+{
+  "description": "Every object is checked against the STIX 2.1 specification with stix2-validator before any template rule runs (on by default). Objects that use the incident extension are also checked against its schema in extensions/incident-ef7. A bad extension value (in the incident extension, or in an impact's category extension such as availability-ext) is caught only when the extension folder is given; stix_validation false skips the check. Resolved objects are checked too. An impact's impact_category must match its category extension (for example integrity and integrity-ext); a mismatch or a missing category extension is rejected as invalid_stix.",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "valid.json",
+      "result": "accept"
+    },
+    {
+      "document": "bad_extension_value.json",
+      "result": "reject",
+      "exact_error_count": 1,
+      "errors": [
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "incident--b754abee-6de5-4b4e-8125-8dab1ca199fe",
+          "rule_name": "stix2-validator",
+          "details": {
+            "stage": "envelope"
+          }
+        }
+      ]
+    },
+    {
+      "document": "bad_impact_category_value.json",
+      "result": "reject",
+      "exact_error_count": 1,
+      "errors": [
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "impact--5cbcf7ba-b278-4fb3-aa86-99a73743db82",
+          "details": {
+            "stage": "envelope"
+          }
+        }
+      ]
+    },
+    {
+      "document": "impact_category_mismatch.json",
+      "result": "reject",
+      "exact_error_count": 2,
+      "errors": [
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "impact--55b1aa48-a642-440a-b9ed-9996189803e1",
+          "details": {
+            "reason": "impact_category is 'availability' but the 'availability-ext' extension is missing"
+          }
+        },
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "impact--55b1aa48-a642-440a-b9ed-9996189803e1",
+          "details": {
+            "reason": "the 'integrity-ext' extension does not match impact_category 'availability'"
+          }
+        }
+      ]
+    },
+    {
+      "document": "impact_category_extension_missing.json",
+      "result": "reject",
+      "exact_error_count": 1,
+      "errors": [
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "impact--55b1aa48-a642-440a-b9ed-9996189803e1",
+          "details": {
+            "reason": "impact_category is 'integrity' but the 'integrity-ext' extension is missing"
+          }
+        }
+      ]
+    },
+    {
+      "document": "impact_category_mismatch.json",
+      "result": "accept",
+      "options": {
+        "stix_validation": false
+      }
+    },
+    {
+      "document": "bad_extension_value.json",
+      "result": "accept",
+      "options": {
+        "extension_dir": null
+      }
+    },
+    {
+      "document": "bad_extension_value.json",
+      "result": "accept",
+      "options": {
+        "stix_validation": false
+      }
+    },
+    {
+      "document": "missing_core_property.json",
+      "result": "reject",
+      "exact_error_count": 1,
+      "errors": [
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "incident--b754abee-6de5-4b4e-8125-8dab1ca199fe",
+          "details": {
+            "stage": "envelope"
+          }
+        }
+      ]
+    },
+    {
+      "document": "report_refs_cached_identity.json",
+      "profile": "profile_resolve.json",
+      "cache": "cache",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "identity--5e100000-0000-4000-8000-000000000001",
+          "details": {
+            "stage": "resolution"
+          }
+        }
+      ],
+      "store_called": true
+    },
+    {
+      "document": "report_refs_cached_identity.json",
+      "profile": "profile_resolve.json",
+      "cache": "cache",
+      "result": "accept",
+      "options": {
+        "stix_validation": false
+      }
+    }
+  ]
+}

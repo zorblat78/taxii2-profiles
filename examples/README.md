@@ -25,7 +25,9 @@ Case ids match the rows in `docs/validator-plan.md`: T template loading, L type 
 ```
 
 - `errors` entries are matched as subsets of `ProfileValidationError.to_dict()`; inside `details` only the listed keys are compared.
-- A run can name its own `profile` and pass validator arguments in `options` (for example `{"max_depth": 2, "max_objects": 10}`). `cache` names a folder of `<STIX id>.json` files that the validator can resolve from (passed as `local_store_dir`, the same as `--store-dir` on the command line); a run can name its own `cache`. `store_called` checks whether the store was queried.
+- A run can name its own `profile` and pass validator arguments in `options` (for example `{"max_depth": 2, "max_objects": 10}`). Every run is checked against the STIX 2.1 specification with the extension schemas in `extensions/`; `{"stix_validation": false}` turns that off for a run that tests a template rule on deliberately invalid STIX, and `{"extension_dir": null}` runs without the extension schemas. `cache` names a folder of `<STIX id>.json` files that the validator can resolve from (passed as `local_store_dir`, the same as `--store-dir` on the command line); a run can name its own `cache`. `store_called` checks whether the store was queried, and `store_batches` lists the ids asked for in each lookup, one list per lookup (order inside a lookup is ignored).
+
+Example objects of the types defined by the incident extension suite (`impact`, `event`, `task`) always declare their extension definition in `extensions` (with `extension_type: new-sdo`), and every `impact` with an `impact_category` also carries the matching category extension (for example `availability-ext`). `test_examples_declare_extension_definitions` in `validator/test_cases.py` checks every example file for this.
 
 ## Cases
 
@@ -33,7 +35,8 @@ Case ids match the rows in `docs/validator-plan.md`: T template loading, L type 
 |---|---|---|
 | `D1_resolve_max_depth` | 3 | max_depth limits how many levels of references are resolved (default 1). The envelope holds only a report that references an incident in the store; that incident's created_by_ref points at an identity also in the store. Depth 1 resolves the incident but not its author, depth 2 resolves both, depth 0 resolves nothing. |
 | `D2_max_objects_envelope` | 3 | max_objects caps how many objects are analyzed. An envelope with more objects is rejected before any rule runs. The default is no limit. |
-| `D3_max_objects_resolution` | 3 | Resolved objects count toward max_objects. Resolution stops, and the document is rejected, as soon as one more resolved object would pass the limit. |
+| `D3_max_objects_resolution` | 3 | Resolved objects count toward max_objects. Before each lookup the validator checks whether the objects already collected plus every id in the batch (the most the lookup could return) would pass the limit; if so it rejects the document without calling the store. |
+| `D4_batched_lookups` | 5 | Lookups are batched one level at a time. The report references two incidents and its author (the author twice); all three are fetched in one lookup. Both incidents name the same author, which is fetched once in a second lookup. An id that is not in the cache is part of the same first batch and ends up unresolved. With max_objects set, a batch is only requested if every id in it could fit: the check counts ids asked for, not ids that turn out to exist. |
 | `E10_path_through_extension` | 2 | property_path can go through extensions, as in basic_incident_schema. |
 | `E11_relationship_targets` | 2 | Embedded rules can target relationship ids assigned by relationship_rules. |
 | `E1_list_covered` | 2 | list + covered: every target must be referenced by at least one source object. |
@@ -51,7 +54,7 @@ Case ids match the rows in `docs/validator-plan.md`: T template loading, L type 
 | `L4_type_min_count` | 2 | Type min_count is enforced. |
 | `L5_relationships_ignore_type_limits` | 1 | Relationships are not subject to allow_additional or object_limits. |
 | `P1_enum` | 3 | enum: the property must be one of the values; a missing property never matches. |
-| `P2_string_array` | 5 | string_array: required elements must be present, extra values rejected when allow_additional is false. |
+| `P2_string_array` | 6 | string_array: required elements must be present, extra values rejected when allow_additional is false. A non-string role is also invalid STIX, so that run turns stix_validation off; a second run shows it rejected as invalid_stix. |
 | `P2b_string_array_allow_additional` | 2 | string_array with allow_additional true accepts extra values. |
 | `P3_referenced_type` | 3 | referenced_type: the _ref must point at the given type; a missing property never matches. |
 | `P3b_referenced_type_exact` | 1 | referenced_type compares the whole type, not a substring ('ident' does not match 'identity'). values lists several types. |
@@ -65,6 +68,7 @@ Case ids match the rows in `docs/validator-plan.md`: T template loading, L type 
 | `R3_rule_max_count` | 2 | A rule's max_count is enforced. |
 | `R4_required_extensions` | 2 | Objects missing a required extension do not match the rule. |
 | `R5_id_required` | 2 | With id_required, every object of the type must match some rule. |
+| `S1_stix_spec_validation` | 11 | Every object is checked against the STIX 2.1 specification with stix2-validator before any template rule runs (on by default). Objects using the incident extension are also checked against extensions/incident-ef7. A bad extension value (in the incident extension, or in an impact's category extension such as availability-ext) is caught only when the extension folder is given; stix_validation false skips the check. Resolved objects are checked too. An impact's impact_category must match its category extension; a mismatch or a missing category extension is rejected as invalid_stix. |
 | `T1_unknown_top_level_key` | 1 | Unknown top-level keys are rejected by the schema. |
 | `T2_rule_missing_name` | 1 | Every id_map rule needs a name. |
 | `T3_unknown_property_rule_type` | 1 | Property rules must use a known rule_type. |

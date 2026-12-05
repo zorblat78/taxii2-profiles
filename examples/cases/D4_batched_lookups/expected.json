@@ -1,0 +1,134 @@
+{
+  "description": "Lookups are batched one level at a time. The report references two incidents and its author (the author twice: created_by_ref and object_refs); all three are fetched in one lookup. Both incidents name the same author, which is fetched once in a second lookup at the next level. An id that is not in the cache is part of the same first batch and ends up unresolved. With max_objects set, a batch is only requested if every id in it could fit: the check counts ids asked for, not ids that turn out to exist.",
+  "profile": "profile.json",
+  "cache": "cache",
+  "runs": [
+    {
+      "document": "all_in_cache.json",
+      "result": "accept",
+      "options": {
+        "max_depth": 2
+      },
+      "store_called": true,
+      "store_batches": [
+        [
+          "incident--d4000000-0000-4000-8000-000000000001",
+          "incident--d4000000-0000-4000-8000-000000000002",
+          "identity--d4000000-0000-4000-8000-00000000000a"
+        ],
+        [
+          "identity--d4000000-0000-4000-8000-00000000000b"
+        ]
+      ]
+    },
+    {
+      "document": "one_missing.json",
+      "result": "reject",
+      "options": {
+        "max_depth": 2
+      },
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "path": "object_refs",
+          "details": {
+            "unresolved_ref": "incident--d4000000-0000-4000-8000-0000000000ff"
+          }
+        }
+      ],
+      "exact_error_count": 1,
+      "store_called": true,
+      "store_batches": [
+        [
+          "incident--d4000000-0000-4000-8000-000000000001",
+          "incident--d4000000-0000-4000-8000-000000000002",
+          "identity--d4000000-0000-4000-8000-00000000000a",
+          "incident--d4000000-0000-4000-8000-0000000000ff"
+        ],
+        [
+          "identity--d4000000-0000-4000-8000-00000000000b"
+        ]
+      ]
+    },
+    {
+      "document": "all_in_cache.json",
+      "result": "reject",
+      "options": {
+        "max_depth": 1
+      },
+      "errors": [
+        {
+          "error_type": "unresolved_reference",
+          "path": "created_by_ref",
+          "details": {
+            "unresolved_ref": "identity--d4000000-0000-4000-8000-00000000000b"
+          }
+        },
+        {
+          "error_type": "missing_type",
+          "obj_type": "identity"
+        }
+      ],
+      "exact_error_count": 3,
+      "store_called": true,
+      "store_batches": [
+        [
+          "incident--d4000000-0000-4000-8000-000000000001",
+          "incident--d4000000-0000-4000-8000-000000000002",
+          "identity--d4000000-0000-4000-8000-00000000000a"
+        ]
+      ]
+    },
+    {
+      "document": "one_missing.json",
+      "result": "reject",
+      "options": {
+        "max_depth": 2,
+        "max_objects": 4
+      },
+      "errors": [
+        {
+          "error_type": "object_limit_exceeded",
+          "details": {
+            "max_objects": 4,
+            "stage": "resolution",
+            "level": 1,
+            "analyzed": 1,
+            "requested": 4,
+            "pending_refs": [
+              "identity--d4000000-0000-4000-8000-00000000000a",
+              "incident--d4000000-0000-4000-8000-000000000001",
+              "incident--d4000000-0000-4000-8000-000000000002",
+              "incident--d4000000-0000-4000-8000-0000000000ff"
+            ],
+            "pending_by_type": {
+              "identity": 1,
+              "incident": 3
+            }
+          }
+        }
+      ],
+      "exact_error_count": 1,
+      "store_called": false,
+      "store_batches": []
+    },
+    {
+      "document": "all_in_cache.json",
+      "result": "accept",
+      "options": {
+        "max_depth": 2,
+        "max_objects": 5
+      },
+      "store_batches": [
+        [
+          "incident--d4000000-0000-4000-8000-000000000001",
+          "incident--d4000000-0000-4000-8000-000000000002",
+          "identity--d4000000-0000-4000-8000-00000000000a"
+        ],
+        [
+          "identity--d4000000-0000-4000-8000-00000000000b"
+        ]
+      ]
+    }
+  ]
+}

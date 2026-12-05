@@ -1,5 +1,5 @@
 {
-  "description": "string_array: required elements must be present, extra values rejected when allow_additional is false.",
+  "description": "string_array: required elements must be present, extra values rejected when allow_additional is false. A non-string role is also invalid STIX: with STIX validation on (the default) it is rejected as invalid_stix before the template runs; the template rule is tested with stix_validation off.",
   "profile": "profile.json",
   "runs": [
     {
@@ -34,7 +34,24 @@
           "error_type": "no_match",
           "rule_name": "subject"
         }
-      ]
+      ],
+      "options": {
+        "stix_validation": false
+      }
+    },
+    {
+      "document": "reject_non_string.json",
+      "result": "reject",
+      "errors": [
+        {
+          "error_type": "invalid_stix",
+          "stix_id": "identity--aac6bec8-b932-55aa-828e-b05c9c94fb97",
+          "details": {
+            "stage": "envelope"
+          }
+        }
+      ],
+      "exact_error_count": 1
     },
     {
       "document": "reject_missing_property.json",

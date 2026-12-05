@@ -18,10 +18,12 @@ from jsonschema import Draft202012Validator, ValidationError
 
 try:
     from validator.ProfileValidationError import ProfileValidationError
-    from validator.ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore
+    from validator.ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore, is_stix_id
+    from validator.SpecValidator import SpecValidator
 except ImportError:
     from ProfileValidationError import ProfileValidationError
-    from ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore
+    from ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore, is_stix_id
+    from SpecValidator import SpecValidator
 
 # Key added to placeholder objects created for unresolved references when
 # unresolved_object_behavior is "counted". Placeholders have only a type and id.
@@ -33,24 +35,20 @@ DEFAULT_MAX_DEPTH = 1
 
 
 class _ObjectLimitExceeded(Exception):
-    """Raised internally when resolution would push the object count past max_objects."""
+    """Raised internally when a lookup could push the object count past max_objects."""
 
-    def __init__(self, stix_id: str):
-        super().__init__(stix_id)
-        self.stix_id = stix_id
+    def __init__(self, pending_refs: List[str], pending_by_type: Dict[str, int], analyzed: int, level: int):
+        super().__init__(pending_refs)
+        self.pending_refs = pending_refs
+        self.pending_by_type = pending_by_type
+        self.analyzed = analyzed
+        self.level = level
 
 
 def _ref_type(ref: Any) -> str:
     if isinstance(ref, str) and "--" in ref:
         return ref.split("--", 1)[0]
     return ""
-
-
-def _is_stix_id(value: Any) -> bool:
-    if not isinstance(value, str) or "--" not in value:
-        return False
-    obj_type, _, rest = value.partition("--")
-    return bool(obj_type) and len(rest) == 36
 
 
 def _is_placeholder(obj: Dict[str, Any]) -> bool:
@@ -62,7 +60,8 @@ class STIXTemplateValidator:
 
     def __init__(self, schema: Any, template: Dict[str, Any], object_store: Optional[ObjectStore] = None,
                  max_depth: int = DEFAULT_MAX_DEPTH, max_objects: Optional[int] = None,
-                 local_store_dir: Optional[Union[str, Path]] = None):
+                 local_store_dir: Optional[Union[str, Path]] = None,
+                 stix_validation: bool = True, extension_dir: Optional[Union[str, Path]] = None):
         """
         Initialize the validator with the TAXII Template Schema and a template.
 
@@ -82,6 +81,11 @@ class STIXTemplateValidator:
             local_store_dir: Folder of <STIX id>.json files to resolve references from (a local
                 cache). When object_store is also given, the folder is checked first and
                 object_store is tried for anything the folder does not have.
+            stix_validation: Check every object (envelope and resolved) against the STIX 2.1
+                specification with stix2-validator before any template rule runs. On by default.
+            extension_dir: Folder of extension schemas named <extension-definition id>.json, such
+                as extensions/incident-ef7. Objects that use one of these extensions are also
+                checked against its schema. Only used when stix_validation is on.
 
         Raises:
             FileNotFoundError: If schema file does not exist when a path is provided
@@ -89,7 +93,7 @@ class STIXTemplateValidator:
             TypeError: If schema is not a dict or valid path
             ValidationError: If the template is not valid
             ValueError: If max_depth is not a non-negative integer, max_objects is not None or a
-                positive integer, or local_store_dir is not an existing folder
+                positive integer, or local_store_dir or extension_dir is not an existing folder
         """
         if isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 0:
             raise ValueError(f"max_depth must be a non-negative integer, got {max_depth!r}")
@@ -113,6 +117,7 @@ class STIXTemplateValidator:
         self.object_store: ObjectStore = object_store if object_store is not None else NullObjectStore()
         self.max_depth = max_depth
         self.max_objects = max_objects
+        self.spec_validator: Optional[SpecValidator] = SpecValidator(extension_dir) if stix_validation else None
         self._reset_template_state()
         self._load_template(template)
 
@@ -265,6 +270,11 @@ class STIXTemplateValidator:
                 details={'max_objects': self.max_objects, 'found': len(envelope_objects), 'stage': 'envelope'},
             )]
 
+        # Step 0b: STIX 2.1 specification validation of the envelope
+        spec_errors = self._spec_errors(envelope_objects, 'envelope')
+        if spec_errors:
+            return spec_errors
+
         # Step 1: build the full object set, resolving references that are not in the envelope
         try:
             all_objects, _resolved_ids, unresolved = self._build_object_set(envelope_objects)
@@ -272,9 +282,15 @@ class STIXTemplateValidator:
             return [ProfileValidationError(
                 error_type='object_limit_exceeded',
                 rule_name='max_objects',
-                stix_id=exc.stix_id,
-                details={'max_objects': self.max_objects, 'stage': 'resolution'},
+                details={'max_objects': self.max_objects, 'stage': 'resolution', 'level': exc.level,
+                         'analyzed': exc.analyzed, 'requested': len(exc.pending_refs),
+                         'pending_refs': exc.pending_refs, 'pending_by_type': exc.pending_by_type},
             )]
+
+        # Step 1b: resolved objects come from outside the document, so check them too
+        spec_errors = self._spec_errors([o for o in all_objects if o.get('id') in _resolved_ids], 'resolution')
+        if spec_errors:
+            return spec_errors
 
         # Step 2: apply unresolved_object_behavior (may add placeholders or errors)
         allowed_unresolved = self._handle_unresolved(all_objects, unresolved, errors)
@@ -314,10 +330,10 @@ class STIXTemplateValidator:
         if isinstance(obj, dict):
             for key, value in obj.items():
                 key_path = f"{path}.{key}" if path else key
-                if key.endswith("_ref") and _is_stix_id(value):
+                if key.endswith("_ref") and is_stix_id(value):
                     refs.append((key_path, value))
                 elif key.endswith("_refs") and isinstance(value, list):
-                    refs.extend((key_path, v) for v in value if _is_stix_id(v))
+                    refs.extend((key_path, v) for v in value if is_stix_id(v))
                 elif isinstance(value, (dict, list)):
                     refs.extend(STIXTemplateValidator._references_to_resolve(value, key_path))
         elif isinstance(obj, list):
@@ -325,16 +341,32 @@ class STIXTemplateValidator:
                 refs.extend(STIXTemplateValidator._references_to_resolve(item, path))
         return refs
 
+    def _spec_errors(self, objects: List[Dict[str, Any]], stage: str) -> List[ProfileValidationError]:
+        if self.spec_validator is None or not objects:
+            return []
+        return [ProfileValidationError(
+                    error_type='invalid_stix',
+                    obj_type=v.obj_type,
+                    rule_name='stix2-validator',
+                    stix_id=v.stix_id,
+                    details={'reason': v.message, 'stage': stage},
+                ) for v in self.spec_validator.validate_objects(objects)]
+
     def _build_object_set(self, envelope_objects: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Set[str], Dict[str, List[Dict[str, Any]]]]:
         """
         Aggregate envelope objects with any referenced objects that can be resolved.
 
-        Every _ref and _refs property of every object is collected. Ids that are not in the
-        envelope are looked up in the object store when resolve_external is true, and resolved
-        objects are scanned the same way (recursively, up to max_depth levels).
+        Every _ref and _refs property of every object is collected. Resolution works one level at
+        a time: all ids referenced from the current level that are not already known are gathered
+        first, then looked up together with a single object_store.get_many() call, so a remote
+        store can fetch them in bulk or in parallel instead of stopping for each id. Objects found
+        form the next level, up to max_depth levels. Nothing is looked up unless resolve_external
+        is true.
 
         Raises:
-            _ObjectLimitExceeded: if resolving one more object would exceed max_objects.
+            _ObjectLimitExceeded: before a lookup, if the objects already collected plus every id in
+                the batch (the most the lookup could return) would exceed max_objects. The lookup
+                is not made.
 
         Returns:
             (all_objects, resolved_ids, unresolved) where unresolved maps each id that could not
@@ -345,32 +377,52 @@ class STIXTemplateValidator:
         resolved: Set[str] = set()
         unresolved: Dict[str, List[Dict[str, Any]]] = {}
 
-        def collect(obj: Dict[str, Any], depth: int) -> None:
-            for path, ref in self._references_to_resolve(obj):
-                if ref in present:
-                    continue
-                referrer = {'id': obj.get('id'), 'type': obj.get('type', ''), 'path': path}
-                if ref in unresolved:
-                    unresolved[ref].append(referrer)
-                    continue
+        level: List[Dict[str, Any]] = [o for o in envelope_objects if isinstance(o, dict)]
+        depth = 0
+        while level:
+            # 1. gather every unknown reference made by this level. pending is keyed by STIX type and
+            #    holds id strings: the sets deduplicate ids, and the keys give a count of unique
+            #    objects per type before anything is fetched. Who referenced each id is kept
+            #    separately, because it is only needed to report ids that stay unresolved.
+            pending: Dict[str, Set[str]] = {}
+            referrers: Dict[str, List[Dict[str, Any]]] = {}
+            for obj in level:
+                for path, ref in self._references_to_resolve(obj):
+                    if ref in present:
+                        continue
+                    referrer = {'id': obj.get('id'), 'type': obj.get('type', ''), 'path': path}
+                    if ref in unresolved:
+                        unresolved[ref].append(referrer)
+                    else:
+                        pending.setdefault(_ref_type(ref), set()).add(ref)
+                        referrers.setdefault(ref, []).append(referrer)
+            if not pending:
+                break
+            batch = sorted(ref for refs in pending.values() for ref in refs)
 
-                fetched = None
-                if self.resolve_external and depth < self.max_depth:
-                    fetched = self.object_store.get(ref)
+            # 2. look them all up in one batch, unless the batch could break max_objects: the
+            #    lookup can return at most len(batch) objects, so abort before calling the store
+            found: Dict[str, Any] = {}
+            if self.resolve_external and depth < self.max_depth:
+                if self.max_objects is not None and len(all_objects) + len(batch) > self.max_objects:
+                    raise _ObjectLimitExceeded(batch, {t: len(ids) for t, ids in sorted(pending.items())},
+                                               len(all_objects), depth + 1)
+                found = self.object_store.get_many(batch) or {}
 
+            # 3. add what was found; the rest is unresolved
+            next_level: List[Dict[str, Any]] = []
+            for ref in batch:
+                fetched = found.get(ref)
                 if isinstance(fetched, dict) and fetched.get('id') == ref:
-                    if self.max_objects is not None and len(all_objects) >= self.max_objects:
-                        raise _ObjectLimitExceeded(ref)
                     present[ref] = fetched
                     resolved.add(ref)
                     all_objects.append(fetched)
-                    collect(fetched, depth + 1)  # resolved objects can reference further objects
+                    next_level.append(fetched)  # resolved objects can reference further objects
                 else:
-                    unresolved[ref] = [referrer]
+                    unresolved[ref] = referrers[ref]
 
-        for obj in envelope_objects:
-            if isinstance(obj, dict):
-                collect(obj, 0)
+            level = next_level
+            depth += 1
 
         return all_objects, resolved, unresolved
 

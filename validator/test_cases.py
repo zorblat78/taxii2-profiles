@@ -14,6 +14,7 @@ Every folder under examples/cases holds an expected.json describing one or more 
          "exact_error_count": 1,                                          # optional
          "profile": "other_profile.json",                                 # optional per-run template
          "store_called": true,                                            # optional: was the object store queried?
+         "store_batches": [["id-a", "id-b"], ["id-c"]],                   # optional: ids in each lookup, in order (order inside a batch ignored)
          "cache": "other_cache",                                          # optional per-run cache folder
          "options": {"max_depth": 2, "max_objects": 10}},                 # optional validator arguments
         {"document": null, "result": "template_error", "contains": "text in the error"}
@@ -32,11 +33,13 @@ import pytest
 from jsonschema import ValidationError
 
 from validator.STIXTemplateValidator import STIXTemplateValidator
-from validator.ObjectStore import ObjectStore, LocalFolderObjectStore, ChainedObjectStore
+from validator.SpecValidator import SpecValidator, impact_category_problems
+from validator.ObjectStore import ObjectStore, LocalFolderObjectStore, ChainedObjectStore, is_stix_id
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT_DIR / 'schema.json'
 CASES_DIR = ROOT_DIR / 'examples' / 'cases'
+EXTENSIONS_DIR = ROOT_DIR / 'extensions'
 
 
 def load_json(path: Path):
@@ -45,27 +48,48 @@ def load_json(path: Path):
 
 
 class RecordingObjectStore(ObjectStore):
-    """Wraps the validator's own store and records every lookup."""
+    """Wraps the validator's own store and records every lookup and every batch."""
 
     def __init__(self, inner: ObjectStore):
         self.inner = inner
         self.calls: List[str] = []
+        self.batches: List[List[str]] = []
 
     def get(self, stix_id: str):
         self.calls.append(stix_id)
         return self.inner.get(stix_id)
 
+    def get_many(self, stix_ids):
+        stix_ids = list(stix_ids)
+        self.batches.append(stix_ids)
+        self.calls.extend(stix_ids)
+        return self.inner.get_many(stix_ids)
+
 
 class DictObjectStore(ObjectStore):
-    """Test-only store backed by a list of objects. Records every lookup."""
+    """Test-only store backed by a list of objects. Records every lookup and every batch."""
 
     def __init__(self, objects: Optional[List[Dict[str, Any]]] = None):
         self.objects = {o['id']: o for o in (objects or [])}
         self.calls: List[str] = []
+        self.batches: List[List[str]] = []
 
     def get(self, stix_id: str):
         self.calls.append(stix_id)
         return self.objects.get(stix_id)
+
+    def get_many(self, stix_ids):
+        stix_ids = list(stix_ids)
+        self.batches.append(stix_ids)
+        self.calls.extend(stix_ids)
+        return {i: self.objects[i] for i in stix_ids if i in self.objects}
+
+
+class BulkOnlyStore(DictObjectStore):
+    """A store that can only fetch in bulk, like a TAXII store using match[id]. get() must not be used."""
+
+    def get(self, stix_id: str):
+        raise AssertionError("the validator should only use get_many()")
 
 
 def _collect_runs():
@@ -99,14 +123,19 @@ def test_case(case_dir: Path, expected: Dict[str, Any], run: Dict[str, Any]):
 
     if run['result'] == 'template_error':
         with pytest.raises(ValidationError) as exc_info:
-            STIXTemplateValidator(schema, template, local_store_dir=cache_dir)
+            STIXTemplateValidator(schema, template, local_store_dir=cache_dir, extension_dir=EXTENSIONS_DIR)
         if 'contains' in run:
             assert run['contains'] in str(exc_info.value), str(exc_info.value)
         return
 
     # The cache folder is passed the same way a caller would pass it; the resulting store is then
     # wrapped so the test can see whether it was queried.
-    validator = STIXTemplateValidator(schema, template, local_store_dir=cache_dir, **run.get('options', {}))
+    # Every run is also checked against the STIX 2.1 specification, with the extension schemas in
+    # extensions/ (for example the incident extension). A run can turn this off with
+    # "options": {"stix_validation": false} to test a template rule on deliberately invalid STIX.
+    options = dict(run.get('options', {}))
+    options.setdefault('extension_dir', EXTENSIONS_DIR)
+    validator = STIXTemplateValidator(schema, template, local_store_dir=cache_dir, **options)
     if cache_dir is not None:
         assert isinstance(validator.object_store, LocalFolderObjectStore)
     store = validator.object_store = RecordingObjectStore(validator.object_store)
@@ -126,6 +155,9 @@ def test_case(case_dir: Path, expected: Dict[str, Any], run: Dict[str, Any]):
 
     if 'store_called' in run:
         assert bool(store.calls) == run['store_called'], f"Object store calls: {store.calls}"
+    if 'store_batches' in run:
+        actual = [sorted(b) for b in store.batches]
+        assert actual == [sorted(b) for b in run['store_batches']], f"Object store batches: {store.batches}"
 
 
 # ---------------------------------------------------------------------------
@@ -151,9 +183,12 @@ ID_Y = "identity--00000000-0000-4000-8000-0000000000bb"
 
 
 def _validator(store, max_depth=5, **template_extra):
+    # These tests exercise resolution mechanics with minimal synthetic objects (for example a
+    # relationship that targets another relationship), so STIX spec validation is turned off.
     template = {"resolve_external": True, "object_limits": {"incident": {"min_count": 1}}}
     template.update(template_extra)
-    return STIXTemplateValidator(load_json(SCHEMA_PATH), template, object_store=store, max_depth=max_depth)
+    return STIXTemplateValidator(load_json(SCHEMA_PATH), template, object_store=store, max_depth=max_depth,
+                                 stix_validation=False)
 
 
 def test_resolution_is_recursive():
@@ -197,7 +232,7 @@ def test_resolve_external_off_never_queries_store():
 
 
 def test_default_store_is_placeholder():
-    validator = STIXTemplateValidator(load_json(SCHEMA_PATH), {"resolve_external": True})
+    validator = STIXTemplateValidator(load_json(SCHEMA_PATH), {"resolve_external": True}, stix_validation=False)
     envelope = [INC, _rel("relationship--00000000-0000-4000-8000-0000000000e6", INC["id"], ID_X)]
     errors = validator.validate_stix_document(envelope)
     assert [e.details.get('reason') for e in errors] == ['unresolved_ref']
@@ -245,7 +280,9 @@ def test_max_objects_stops_resolution_early():
     envelope = [INC, dict(_ident("identity--00000000-0000-4000-8000-0000000000ff"), created_by_ref=chain[0]["id"])]
     errors = validator.validate_stix_document(envelope)
     assert [e.error_type for e in errors] == ['object_limit_exceeded']
-    assert len(store.calls) == 4  # 2 envelope objects + 3 resolved = 5, the 4th lookup trips the limit
+    # one lookup per level: 2 envelope objects + 3 resolved = 5; the 4th lookup could make 6, so it is never made
+    assert store.batches == [[chain[i]["id"]] for i in range(3)]
+    assert errors[0].details['pending_refs'] == [chain[3]["id"]]
 
 
 # ---------------------------------------------------------------------------
@@ -312,3 +349,264 @@ def test_local_store_dir_is_checked_before_object_store(tmp_path):
     assert validator.object_store.get(ID_X)["name"] == "from folder"
     assert validator.object_store.get(ID_Y)["id"] == ID_Y
     assert other.calls == [ID_Y]
+
+
+# ---------------------------------------------------------------------------
+# Batched lookups
+# ---------------------------------------------------------------------------
+
+ID_Z = "identity--00000000-0000-4000-8000-0000000000cc"
+
+
+def test_one_lookup_per_level():
+    store = BulkOnlyStore([_ident(ID_X), _ident(ID_Y), _ident(ID_Z)])
+    validator = _validator(store, max_depth=1)
+    envelope = [INC] + [_rel(f"relationship--00000000-0000-4000-8000-0000000001{i:02d}", INC["id"], ref)
+                        for i, ref in enumerate([ID_X, ID_Y, ID_Z, ID_X])]
+    _, resolved, unresolved = validator._build_object_set(envelope)
+    assert resolved == {ID_X, ID_Y, ID_Z} and unresolved == {}
+    assert len(store.batches) == 1
+    assert sorted(store.batches[0]) == sorted([ID_X, ID_Y, ID_Z])  # ID_X referenced twice, asked for once
+
+
+def test_next_level_is_one_more_lookup():
+    # level 1: REL_A and REL_B; level 2: the four identities they point at, in one lookup
+    ids = [f"identity--00000000-0000-4000-8000-0000000002{i:02d}" for i in range(4)]
+    store = BulkOnlyStore([_rel(REL_A, ids[0], ids[1]), _rel(REL_B, ids[2], ids[3])] + [_ident(i) for i in ids])
+    validator = _validator(store, max_depth=2)
+    envelope = [INC, _rel("relationship--00000000-0000-4000-8000-0000000000f1", INC["id"], REL_A),
+                _rel("relationship--00000000-0000-4000-8000-0000000000f2", INC["id"], REL_B)]
+    _, resolved, unresolved = validator._build_object_set(envelope)
+    assert resolved == {REL_A, REL_B, *ids} and unresolved == {}
+    assert [sorted(b) for b in store.batches] == [sorted([REL_A, REL_B]), sorted(ids)]
+
+
+def test_missing_ids_are_asked_for_once():
+    store = BulkOnlyStore([_ident(ID_X)])
+    validator = _validator(store, max_depth=3)
+    envelope = [INC, _rel("relationship--00000000-0000-4000-8000-0000000000f3", INC["id"], ID_X),
+                _rel("relationship--00000000-0000-4000-8000-0000000000f4", INC["id"], ID_Y),
+                _rel("relationship--00000000-0000-4000-8000-0000000000f5", ID_Y, INC["id"])]
+    _, resolved, unresolved = validator._build_object_set(envelope)
+    assert resolved == {ID_X}
+    assert set(unresolved) == {ID_Y} and len(unresolved[ID_Y]) == 2
+    assert [sorted(b) for b in store.batches] == [sorted([ID_X, ID_Y])]
+
+
+def test_default_get_many_uses_get():
+    class GetOnly(ObjectStore):
+        def __init__(self):
+            self.asked = []
+
+        def get(self, stix_id):
+            self.asked.append(stix_id)
+            return _ident(stix_id) if stix_id == ID_X else None
+
+    store = GetOnly()
+    assert store.get_many([ID_X, ID_Y]) == {ID_X: _ident(ID_X)}
+    assert store.asked == [ID_X, ID_Y]
+
+
+def test_chained_get_many_passes_only_missing_ids_on(tmp_path):
+    _write(tmp_path, f"{ID_X}.json", _ident(ID_X))
+    second = BulkOnlyStore([_ident(ID_Y)])
+    chained = ChainedObjectStore(LocalFolderObjectStore(tmp_path), second)
+    found = chained.get_many([ID_X, ID_Y, ID_Z])
+    assert set(found) == {ID_X, ID_Y}
+    assert second.batches == [[ID_Y, ID_Z]]
+
+
+def test_limit_checked_before_lookup_using_batch_size():
+    # 1 envelope object + 3 ids in the batch = 4 > 3: aborted without calling the store,
+    # even though only one of the ids exists
+    store = BulkOnlyStore([_ident(ID_X)])
+    validator = _validator(store, max_depth=1)
+    validator.max_objects = 3
+    envelope = [dict(INC, object_refs=[ID_X, ID_Y, ID_Z])]
+    errors = validator.validate_stix_document(envelope)
+    assert [e.error_type for e in errors] == ['object_limit_exceeded']
+    assert errors[0].details['requested'] == 3 and errors[0].details['analyzed'] == 1
+    assert errors[0].details['pending_refs'] == sorted([ID_X, ID_Y, ID_Z])
+    assert errors[0].details['pending_by_type'] == {'identity': 3}
+    assert "lookup was not made" in errors[0].message
+    assert store.batches == []
+
+
+def test_limit_exactly_reached_by_batch_is_allowed():
+    store = BulkOnlyStore([_ident(ID_X), _ident(ID_Y), _ident(ID_Z)])
+    validator = _validator(store, max_depth=1)
+    validator.max_objects = 4
+    envelope = [dict(INC, object_refs=[ID_X, ID_Y, ID_Z])]
+    assert validator.validate_stix_document(envelope) == []
+    assert len(store.batches) == 1
+
+
+def test_pending_counts_unique_ids_per_type():
+    # the same ids are referenced several times from different properties; each is counted once per type
+    store = BulkOnlyStore([])
+    validator = _validator(store, max_depth=1)
+    validator.max_objects = 3
+    report = {"type": "report", "spec_version": "2.1", "id": "report--00000000-0000-4000-8000-000000000301",
+              "name": "r", "published": "2026-01-01T00:00:00Z", "created_by_ref": ID_X,
+              "object_refs": [ID_X, ID_Y, REL_A, ID_X, REL_A],
+              "created": "2026-01-01T00:00:00Z", "modified": "2026-01-01T00:00:00Z"}
+    errors = validator.validate_stix_document([INC, report])
+    assert [e.error_type for e in errors] == ['object_limit_exceeded']
+    assert errors[0].details['pending_by_type'] == {'identity': 2, 'relationship': 1}
+    assert errors[0].details['requested'] == 3
+    assert store.batches == []
+
+
+# ---------------------------------------------------------------------------
+# STIX id format
+# ---------------------------------------------------------------------------
+
+UUID = "4cc03dce-515f-55ac-bb52-e7e5e93259bb"
+
+
+@pytest.mark.parametrize("value", [
+    f"identity--{UUID}",
+    f"attack-pattern--{UUID}",
+    f"marking-definition--{UUID}",
+    f"x-acme-custom-object--{UUID}",
+    f"ipv4-addr--{UUID}",
+    f"x509-certificate--{UUID}",
+    f"identity--{UUID.upper()}",
+])
+def test_valid_stix_ids(value):
+    assert is_stix_id(value)
+
+
+@pytest.mark.parametrize("value", [
+    f"Identity--{UUID}",                 # uppercase type
+    f"attack_pattern--{UUID}",           # underscore
+    f"attack--pattern--{UUID}",          # double hyphen inside the type
+    f"-identity--{UUID}",                # leading hyphen
+    f"identity---{UUID}",                # trailing hyphen on the type
+    f"4identity--{UUID}",                # starts with a digit
+    f"--{UUID}",                         # no type
+    f"identity-{UUID}",                  # single separator
+    "identity--not-a-uuid-at-all-0000000000000",
+    f"identity--{UUID[:-1]}",            # UUID too short
+    f"identity--{UUID}0",                # UUID too long
+    f"identity--{UUID.replace('-', '')}",  # UUID without hyphens
+    f"identity--{UUID[:-1]}g",           # non-hex character
+    f"identity--{UUID}\n",               # trailing newline
+    f" identity--{UUID}",                # leading space
+    f"identity--{UUID}/../x",
+    "", None, 5, ["identity--" + UUID],
+])
+def test_invalid_stix_ids(value):
+    assert not is_stix_id(value)
+
+
+def test_invalid_ids_are_not_collected_as_references():
+    obj = {"type": "report", "id": f"report--{UUID}", "created_by_ref": f"Identity--{UUID}",
+           "object_refs": [f"identity--{UUID}", "attack--pattern--" + UUID, "not an id"]}
+    assert STIXTemplateValidator._references_to_resolve(obj) == [("object_refs", f"identity--{UUID}")]
+
+
+# ---------------------------------------------------------------------------
+# STIX spec validation
+# ---------------------------------------------------------------------------
+
+def test_extension_dir_must_exist(tmp_path):
+    with pytest.raises(ValueError):
+        STIXTemplateValidator(load_json(SCHEMA_PATH), {}, extension_dir=tmp_path / "missing")
+
+
+def test_spec_validation_is_offline(monkeypatch):
+    # schema $refs to raw.githubusercontent.com must resolve from local files, never the network
+    import requests
+    import stix2validator.validator as s2v
+
+    def no_network(*args, **kwargs):
+        raise AssertionError(f"network access attempted: {args}")
+
+    monkeypatch.setattr(requests, "get", no_network)
+    monkeypatch.setattr(s2v.requests, "get", no_network)
+    monkeypatch.setattr(s2v, "_HTTP_SCHEMAS", {})
+    monkeypatch.setattr(s2v, "_FILE_SCHEMAS", {})
+    monkeypatch.setattr(s2v, "_PATCHED_SCHEMAS", {})
+    document = load_json(CASES_DIR / "S1_stix_spec_validation" / "bad_extension_value.json")
+    violations = SpecValidator(EXTENSIONS_DIR).validate_objects(document["objects"])
+    assert len(violations) == 1 and "determination" in violations[0].message
+    assert SpecValidator(EXTENSIONS_DIR).validate_objects(
+        load_json(ROOT_DIR / "examples" / "stix" / "incident_ransom_report.json")["objects"]) == []
+
+
+def test_spec_validation_reports_unprocessable_objects():
+    violations = SpecValidator().validate_object({"id": "identity--" + UUID})
+    assert len(violations) == 1
+
+
+def test_spec_validation_off_skips_checks():
+    validator = STIXTemplateValidator(load_json(SCHEMA_PATH), {}, stix_validation=False)
+    assert validator.spec_validator is None
+    assert validator.validate_stix_document([{"type": "identity", "id": "identity--" + UUID}]) == []
+
+
+# ---------------------------------------------------------------------------
+# Example hygiene: objects from the incident extension suite declare their extensions
+# ---------------------------------------------------------------------------
+
+NEW_SDO_EXTENSIONS = {
+    "impact": "extension-definition--7cc33dd6-f6a1-489b-98ea-522d351d71b9",
+    "event": "extension-definition--4ca6de00-5b0d-45ef-a1dc-ea7279ea910e",
+    "task": "extension-definition--2074a052-8be4-4932-849e-f5e7798e0030",
+}
+
+
+# documents that break the rule on purpose, to show that the spec check rejects them
+DELIBERATELY_INVALID = {
+    "examples/cases/S1_stix_spec_validation/impact_category_mismatch.json",
+    "examples/cases/S1_stix_spec_validation/impact_category_extension_missing.json",
+}
+
+
+def _example_objects():
+    for path in sorted((ROOT_DIR / "examples").rglob("*.json")):
+        if path.name == "expected.json" or path.name.startswith("profile"):
+            continue
+        if path.relative_to(ROOT_DIR).as_posix() in DELIBERATELY_INVALID:
+            continue
+        data = load_json(path)
+        objects = data.get("objects") if isinstance(data, dict) and "objects" in data else data
+        if isinstance(objects, dict):
+            objects = [objects]
+        for obj in objects if isinstance(objects, list) else []:
+            if isinstance(obj, dict) and obj.get("type") in NEW_SDO_EXTENSIONS:
+                yield path.relative_to(ROOT_DIR), obj
+
+
+def test_examples_declare_extension_definitions():
+    problems = []
+    for path, obj in _example_objects():
+        extensions = obj.get("extensions") or {}
+        if NEW_SDO_EXTENSIONS[obj["type"]] not in extensions:
+            problems.append(f"{path}: {obj.get('id')} does not declare {NEW_SDO_EXTENSIONS[obj['type']]}")
+        category = obj.get("impact_category")
+        if obj["type"] == "impact" and category and f"{category}-ext" not in extensions:
+            problems.append(f"{path}: {obj.get('id')} has impact_category '{category}' but no '{category}-ext' extension")
+    assert not problems, "\n".join(problems)
+
+
+
+@pytest.mark.parametrize("category,extensions,count", [
+    ("availability", {"availability-ext": {}}, 0),
+    (None, {}, 0),                                            # no category and no category extension
+    ("monetary", {"monetary-ext": {}}, 0),                    # a category outside the defined set, with its extension
+    ("availability", {}, 1),                                  # category without its extension
+    ("availability", {"integrity-ext": {}}, 2),               # wrong extension (and the right one missing)
+    ("availability", {"availability-ext": {}, "integrity-ext": {}}, 1),  # an extra defined category extension
+    (None, {"availability-ext": {}}, 1),                      # category extension without impact_category
+])
+def test_impact_category_must_match_extension(category, extensions, count):
+    impact = {"type": "impact", "id": "impact--" + UUID, "extensions": dict(extensions)}
+    if category is not None:
+        impact["impact_category"] = category
+    assert len(impact_category_problems(impact)) == count
+
+
+def test_impact_category_check_ignores_other_types():
+    assert impact_category_problems({"type": "incident", "impact_category": "availability"}) == []

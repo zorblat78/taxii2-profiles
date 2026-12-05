@@ -231,3 +231,24 @@ def test_cli_store_dir_must_exist():
     result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/sighting.json', '--store-dir', 'no/such/folder')
     assert result.returncode == 2
     assert 'folder not found' in result.stderr
+
+
+def test_cli_extensions_catch_bad_extension_value():
+    case = 'examples/cases/S1_stix_spec_validation'
+    base = ('-s', 'schema.json', '-t', f'{case}/profile.json', '-d', f'{case}/bad_extension_value.json')
+    assert _run_cli(*base).returncode == 0  # without the extension schemas the bad value is not seen
+    result = _run_cli(*base, '--extensions', 'extensions')
+    assert result.returncode == 1
+    assert 'is not valid STIX 2.1' in result.stdout and 'determination' in result.stdout
+    assert _run_cli(*base, '--extensions', 'extensions', '--no-stix-validation').returncode == 0
+
+
+def test_cli_original_examples_pass_with_extensions():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/basic_incident_schema.json',
+                      '-d', 'examples/stix/incident_ransom_report.json', '--extensions', 'extensions')
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_cli_extensions_must_exist():
+    result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/sighting.json', '--extensions', 'no/such/folder')
+    assert result.returncode == 2

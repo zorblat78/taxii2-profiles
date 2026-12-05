@@ -17,7 +17,12 @@
         }
       ],
       "exact_error_count": 1,
-      "store_called": true
+      "store_called": true,
+      "store_batches": [
+        [
+          "incident--a5a03c30-16ec-5004-8589-e590537c1a4d"
+        ]
+      ]
     },
     {
       "document": "report_only.json",
@@ -25,7 +30,15 @@
       "options": {
         "max_depth": 2
       },
-      "store_called": true
+      "store_called": true,
+      "store_batches": [
+        [
+          "incident--a5a03c30-16ec-5004-8589-e590537c1a4d"
+        ],
+        [
+          "identity--a5cb248f-0b93-50d6-8914-d2c45aa2a089"
+        ]
+      ]
     },
     {
       "document": "report_only.json",
@@ -48,7 +61,8 @@
       "options": {
         "max_depth": 0
       },
-      "store_called": false
+      "store_called": false,
+      "store_batches": []
     }
   ]
 }
