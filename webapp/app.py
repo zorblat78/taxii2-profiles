@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from flask import Flask, abort, jsonify, render_template, request, url_for
+from flask import Flask, abort, jsonify, render_template, request, send_file, url_for
 
 from . import service
 from .profiles import ProfileLibrary
@@ -106,6 +106,15 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
     @app.get('/api/profiles')
     def api_profiles():
         return jsonify({'folder': str(library.folder), 'profiles': library.list()})
+
+    @app.get('/api/profiles/<name>/file')
+    def api_profile_file(name):
+        # the profile's file exactly as it is in the folder, as a download
+        profile = library.get(name)
+        if profile is None or not profile.path.is_file():
+            abort(404, description="No such profile.")
+        return send_file(profile.path, mimetype='application/json', as_attachment=True,
+                         download_name=profile.path.name, max_age=0)
 
     @app.post('/api/validate')
     def api_validate():

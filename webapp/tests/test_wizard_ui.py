@@ -254,3 +254,13 @@ def test_an_uploaded_object_can_be_opened_and_changed(page):
     page.wait_for_selector('#wizard-step .after')
     assert page.locator('#wizard-step .change.modified').count() == 1
     assert 'Renamed incident' in page.inner_text('#wizard-step .change.modified')
+
+
+def test_the_chosen_profile_can_be_downloaded(page):
+    assert page.is_disabled('#profile-download')
+    page.select_option('#profile', 'basic_incident_schema')
+    with page.expect_download() as info:
+        page.click('#profile-download')
+    download = info.value
+    assert download.suggested_filename == 'basic_incident_schema.json'
+    assert json.loads(open(download.path(), encoding='utf-8').read())['name'] == 'Incident Report'

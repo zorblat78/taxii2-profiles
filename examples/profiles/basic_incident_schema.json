@@ -27,7 +27,7 @@
       "max_count": null,
       "id_map": [
         {
-          "name": "CAGE Identity",
+          "name": "Impacted Organizations",
           "description": "An organization the incident impacted, identified by its CAGE code.",
           "ids": [
             "impacted-entity",
@@ -36,6 +36,12 @@
           "min_count": 1,
           "max_count": null,
           "property_rules": {
+            "identity_class": {
+              "rule_type": "enum",
+              "values": [
+                "organization"
+              ]
+            },
             "external_references": {
               "rule_type": "object_array",
               "allow_additional": true,
@@ -284,6 +290,7 @@
         {
           "name": "sighting in report",
           "ids": [
+            "sightings",
             "report-contents"
           ],
           "min_count": 0,
@@ -412,6 +419,17 @@
       "rule_type": "list",
       "target_ids": [
         "report-contents"
+      ]
+    },
+    {
+      "name": "sightings are tied to events",
+      "id": "events",
+      "coverage": "covered",
+      "optional": true,
+      "property_path": "sighting_refs",
+      "rule_type": "list",
+      "target_ids": [
+        "sightings"
       ]
     }
   ],

@@ -138,8 +138,12 @@ upload and 250 MB unzipped limits. The script reports both sizes. It stops if th
 
 Function settings:
 
-- Runtime `python3.13` (or the `--python` you built for), handler `lambda_function.handler`, and
-  the architecture you built for.
+- Runtime `python3.13` (or the `--python` you built for), handler `lambda_function.handler` (the console default `lambda_function.lambda_handler` also works), and
+  the architecture you built for. Both must match: the compiled dependencies (such as rpds-py) only
+  load on the Python version and architecture they were downloaded for. The build saves them in
+  `lambda_build.json`, and the function refuses to start on any other runtime with a message that
+  says so, instead of `No module named 'rpds.rpds'`. For a `python3.14` function, build with
+  `--python 3.14`; for arm64, `--arch arm64`.
 - Memory of about 1024 MB and a timeout of about 30 seconds. A cold start took about 2.5 seconds in
   testing. Large submissions with deep resolution need more of both.
 - Lambda limits request and response payloads to 6 MB, which is why the default `--max-upload-mb`
@@ -158,13 +162,29 @@ aws lambda update-function-code --function-name stix-checker \
     --zip-file fileb://dist/stix-checker-lambda.zip          # after a rebuild
 ```
 
+To put API Gateway in front instead, import one of these OpenAPI definitions, after replacing
+`REGION`, `ACCOUNT_ID` and `stix-checker` with your region, account and function name:
+
+- `lambda/openapi-http-api.json`: an HTTP API whose `$default` route sends every path and method to
+  the function (payload format 2.0). Give it a `$default` stage with auto-deploy.
+- `lambda/openapi-rest-api.json`: a REST API with `ANY /` and `ANY /{proxy+}` (Lambda proxy
+  integration) and binary media types `*/*`, so the diagram's images arrive intact.
+
+Either way, API Gateway needs permission to invoke the function (`aws lambda add-permission
+--principal apigateway.amazonaws.com --action lambda:InvokeFunction ...`), and the app must be
+served from the root of the URL: the `$default` stage, or a custom domain mapped to the stage. The
+pages link to `/static/...` and `/api/...`, so a stage name in the path (`/prod/...`) breaks them.
+Without the permission, or if the function fails or times out, API Gateway answers with a bare
+"Internal Server Error"; the app's own errors are JSON.
+
 `--auth-type NONE` makes the URL public, which also needs a resource policy allowing
 `lambda:InvokeFunctionUrl`. Put authentication in front of it before you use it for real
 submissions.
 
 ## Using it
 
-1. Choose a profile.
+1. Choose a profile. **Download profile** next to the list saves its JSON file, as it is in the
+   profiles folder.
 2. Paste a submission (TAXII envelope, STIX bundle or list of objects), upload a file, or load one of
    the samples in `examples/stix`.
 3. Press **Check submission**.

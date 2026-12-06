@@ -43,6 +43,15 @@ def test_profiles_are_listed_by_file_name(client):
     assert by_name['not_json']['valid'] is False
 
 
+def test_a_profile_can_be_downloaded(client, profile_dir):
+    res = client.get('/api/profiles/sighting/file')
+    assert res.status_code == 200
+    assert res.data == (profile_dir / 'sighting.json').read_bytes()
+    assert 'attachment' in res.headers['Content-Disposition'] and 'sighting.json' in res.headers['Content-Disposition']
+    assert client.get('/api/profiles/nope/file').status_code == 404
+    assert client.get('/api/profiles/..%2Fsighting/file').status_code == 404
+
+
 def test_profiles_show_name_and_description(client):
     by_name = {p['name']: p for p in client.get('/api/profiles').get_json()['profiles']}
     incident = by_name['basic_incident_schema']

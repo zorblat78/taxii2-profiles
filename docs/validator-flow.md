@@ -1,0 +1,208 @@
+# How the STIX template validator works
+
+These diagrams follow `validator/STIXTemplateValidator.py` as it is now (the `_validate` steps and the
+helpers each step calls), checked against `validator/README.md` and `docs/validator-status.md`.
+Step numbers match the comments in the code.
+
+## 1. Overall flow
+
+```mermaid
+flowchart TD
+    A(["STIXTemplateValidator(schema, template, ...)"]) --> T1{"Template valid against schema.json?"}
+    T1 -- no --> TX[["raise ValidationError"]]
+    T1 -- yes --> T2{"Semantic checks pass?<br/>type min_count covers rule min_counts,<br/>rule max_count not above type max_count,<br/>min not above max, scale_mappings sane"}
+    T2 -- no --> TX
+    T2 -- yes --> T3["Load template: object_limits, id_map rules,<br/>relationship_rules, embedded_references,<br/>map rule id to object types"]
+
+    T3 --> V(["validate_stix_document(payload)"])
+    V --> N["Normalize input: TAXII envelope, bundle,<br/>list of objects or single object"]
+    N --> S0{"Step 0: more objects than max_objects?"}
+    S0 -- yes --> E0[["return object_limit_exceeded<br/>stage = envelope"]]
+    S0 -- no --> S0b{"Step 0b: STIX 2.1 spec check<br/>stix2-validator + extension schemas"}
+    S0b -- ok --> S1["Step 1: build object set<br/>resolve _ref / _refs level by level"]
+    S0b -- errors --> E0b[["return invalid_stix<br/>stage = envelope"]]
+    S1 -- "batch would pass max_objects" --> E1[["return object_limit_exceeded<br/>stage = resolution"]]
+    S1 --> S1b{"Step 1b: spec check on resolved objects"}
+    S1b -- errors --> E1b[["return invalid_stix<br/>stage = resolution"]]
+    S1b -- ok --> S2["Step 2: apply unresolved_object_behavior<br/>may add errors or placeholders"]
+    S2 --> S3["Step 3: sort by type, check type limits<br/>relationships set aside"]
+    S3 --> G1{"Any errors from step 2 or 3?"}
+    G1 -- no --> S4["Step 4: id_map rules per type<br/>first match wins, id_required"]
+    G1 -- yes --> R1[["return errors"]]
+    S4 --> S5["Step 5: relationship rules<br/>record last_matches"]
+    S5 --> G2{"Any errors from step 4 or 5?"}
+    G2 -- yes --> L
+    G2 -- no --> S6["Step 6: embedded references"]
+    S6 --> L["Link errors: add related_ids and<br/>related_errors to every error"]
+    L --> R2[["return errors<br/>empty list = valid"]]
+```
+
+Steps 0, 0b, 1 and 1b stop at the first failure. Steps 2 and 3 collect all their errors, then stop.
+Steps 4 and 5 always both run. Step 6 runs only when nothing else failed.
+
+## 2. Building the object set and unresolved references (steps 1 and 2)
+
+```mermaid
+flowchart TD
+    A["level = envelope objects, depth = 0"] --> B["Collect every STIX id held in a property ending<br/>in _ref or _refs, at any depth, including extensions"]
+    B --> C{"Any ids not already present?"}
+    C -- no --> DONE["Object set complete"]
+    C -- yes --> D{"resolve_external true<br/>and depth below max_depth?"}
+    D -- no --> U["All pending ids become unresolved"]
+    D -- yes --> E{"collected + batch size<br/>above max_objects?"}
+    E -- yes --> X[["object_limit_exceeded"]]
+    E -- no --> F["object_store.get_many(batch)<br/>local folder first, then chained store"]
+    F --> G["Found objects join the set<br/>and form the next level"]
+    F --> U
+    G --> H["depth + 1"] --> B
+    U --> DONE
+
+    DONE --> UB{"unresolved_object_behavior"}
+    UB -- "unset or forbidden" --> UF[["unresolved_reference error<br/>for every referrer"]]
+    UB -- counted --> UC["Add placeholder: type + id only<br/>counts toward limits"]
+    UB -- allowed --> UA{"Type permitted by allow_additional<br/>and still within max_count?"}
+    UA -- yes --> UOK["Accepted, but can only match<br/>relationship endpoints by type<br/>and never satisfies coverage"]
+    UA -- no --> UT[["unresolved_reference<br/>reason = unresolved_type"]]
+```
+
+## 3. Object type limits (step 3)
+
+```mermaid
+flowchart TD
+    A["For each object"] --> B{"allow_additional false and type not<br/>in object_limits and not relationship?"}
+    B -- yes --> E1[["forbidden_type<br/>rule = allow_additional"]]
+    B -- no --> C["Group by type"]
+    C --> D{"Count above type max_count?<br/>relationships exempt"}
+    D -- yes --> E2[["forbidden_type<br/>rule = max_count, one per type"]]
+    C --> F{"Count below type min_count?"}
+    F -- yes --> E3[["missing_type<br/>rule = min_count"]]
+    C --> R["Relationships moved aside for step 5"]
+```
+
+## 4. id_map rule matching, first match wins (step 4)
+
+```mermaid
+flowchart TD
+    A["For each type in object_limits:<br/>remaining = all objects of that type"] --> B["Next id_map rule, in template order"]
+    B --> C["For each object still in remaining"]
+    C --> D{"Placeholder object?"}
+    D -- yes --> D1{"Rule has no required_extensions<br/>and no property_rules?"}
+    D -- no --> E{"Has every required_extension?"}
+    E -- no --> NM["No match"]
+    E -- yes --> F{"Every property rule holds?<br/>see diagram 5"}
+    F -- no --> NM
+    F -- yes --> M
+    D1 -- yes --> M["Match: give object the rule's ids,<br/>remove it from remaining<br/>so later rules never see it"]
+    D1 -- no --> NM
+    M --> C
+    NM --> C
+    C -- "all checked" --> K{"Matched count vs rule limits"}
+    K -- "below min_count, default 1" --> E4[["no_match<br/>with candidates and why they failed"]]
+    K -- "above max_count" --> E5[["forbidden_type<br/>rule = rule name"]]
+    K -- ok --> B
+    E4 --> B
+    E5 --> B
+    B -- "no more rules" --> IR{"id_required true and<br/>objects left in remaining?"}
+    IR -- yes --> E6[["unmatched_object for each,<br/>with closest_rules"]]
+    IR -- no --> NEXT["Next type"]
+    E6 --> NEXT
+```
+
+## 5. Property rules (used by id_map rules, relationship rules and object_array)
+
+```mermaid
+flowchart TD
+    A["property_rule_holds(obj, key, rule)"] --> B{"key is a property of obj?"}
+    B -- yes --> V["value = obj[key]"]
+    B -- no --> C{"key has dots and the dotted path<br/>resolves through nested objects?"}
+    C -- yes --> V
+    C -- no --> F[["false: a missing property never matches"]]
+    V --> T{"rule_type"}
+    T -- enum --> P1["value is one of values"]
+    T -- string_array --> P2["list of strings, has every required element,<br/>and unless allow_additional nothing outside elements"]
+    T -- referenced_type --> P3["value is a STIX id whose type<br/>exactly equals value or is in values"]
+    T -- reference_list --> P4["list of ids; at least required_matches, default 1,<br/>have an allowed type, and unless<br/>allow_additional all of them do"]
+    T -- object_array --> P5["list of objects; every object_rule is met by<br/>some element, and unless allow_additional<br/>every element meets some object_rule"]
+    T -- unknown --> F
+    P5 -. "each object_rule checks its own<br/>property_rules recursively" .-> A
+```
+
+## 6. Relationship rules (step 5)
+
+```mermaid
+flowchart TD
+    A["available = all relationships"] --> B["Next relationship rule, in template order"]
+    B --> C["source_set / target_set = STIX ids that matched<br/>the rule's source_ids / target_ids in step 4<br/>null means any object"]
+    C --> D["For each relationship in available"]
+    D --> E{"relationship_type matches if set,<br/>and property rules hold?"}
+    E -- no --> D
+    E -- yes --> F{"source in source_set?<br/>target in target_set?<br/>allowed unresolved ids match by type only"}
+    F -- both --> M["Match"]
+    F -- "source only" --> FA{"target_additional?"}
+    F -- "target only" --> FB{"source_additional?"}
+    FA -- no --> V1["Note violation: target_additional"]
+    FB -- no --> V2["Note violation: source_additional"]
+    FA -- yes --> D
+    FB -- yes --> D
+    V1 --> D
+    V2 --> D
+    F -- neither --> D
+    M --> D
+    D -- "all checked" --> G["Give matches the rule's ids.<br/>Unless allow_passthrough, remove them from available"]
+    G --> H{"Coverage for each side"}
+    H -- covered --> H1["every object on this side has<br/>at least one matching relationship"]
+    H -- full --> H2["every object on this side relates<br/>to every object on the other side"]
+    H -- partial --> H3["nothing required"]
+    H1 -- gap --> E1[["missing_relationship"]]
+    H2 -- gap --> E1
+    G --> I{"More matches per endpoint than<br/>source_max or target_max?"}
+    I -- yes --> E2[["forbidden_relationship<br/>reason = source_max / target_max"]]
+    G --> B
+    B -- "no more rules" --> J["For each relationship no rule matched"]
+    J --> K{"Has a noted additional violation?"}
+    K -- yes --> E3[["forbidden_relationship<br/>reason = source_additional / target_additional"]]
+    K -- no --> L{"allow_additional_relationships false?"}
+    L -- yes --> E4[["forbidden_relationship<br/>reason = unmatched"]]
+    L -- no --> OK["Accepted"]
+```
+
+Relationships that touch an allowed unresolved object count as matches but never satisfy coverage.
+
+## 7. Embedded references (step 6)
+
+```mermaid
+flowchart TD
+    A["Next embedded_references rule"] --> B["targets = STIX ids that matched target_ids<br/>in step 4 or 5, relationships included"]
+    B --> C["sources = non-placeholder objects<br/>that matched the rule's id"]
+    C --> D["For each source: read property_path<br/>dotted, may go through extensions"]
+    D --> E{"Value present?"}
+    E -- no --> E0{"optional?"}
+    E0 -- no --> X1[["missing_embedded"]]
+    E0 -- yes --> D
+    E -- yes --> F{"Shape fits rule_type?<br/>list = array, single = one id string"}
+    F -- no --> X2[["forbidden_embedded<br/>expected a list / single reference"]]
+    F -- yes --> G{"Values outside targets<br/>and allow_additional false?"}
+    G -- yes --> X3[["forbidden_embedded<br/>additional_values"]]
+    G -- no --> H
+    X3 --> H{"coverage = full and this source<br/>misses some targets?"}
+    H -- yes --> X4[["missing_embedded<br/>missing_values"]]
+    H -- no --> D
+    X4 --> D
+    D -- "all sources done" --> I{"coverage = covered and some target<br/>referenced by no source?"}
+    I -- yes --> X5[["missing_embedded<br/>one error listing unreferenced targets"]]
+    I -- no --> A
+    X5 --> A
+```
+
+## Error types by step
+
+| Step | Error types |
+|---|---|
+| Template load | `jsonschema.ValidationError` (raised, not returned) |
+| 0, 1 | `object_limit_exceeded` |
+| 0b, 1b | `invalid_stix` |
+| 2 | `unresolved_reference` |
+| 3 | `forbidden_type`, `missing_type` |
+| 4 | `no_match`, `forbidden_type`, `unmatched_object` |
+| 5 | `missing_relationship`, `forbidden_relationship` |
+| 6 | `missing_embedded`, `forbidden_embedded` |

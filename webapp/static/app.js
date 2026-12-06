@@ -103,6 +103,16 @@ function showDescription() {
   const warnings = p && p.warnings ? p.warnings : [];
   if (warnings.length) box.append(el('ul', { class: 'hint' }, warnings.map((w) => el('li', {}, w))));
   box.hidden = !(p && (p.description || warnings.length));
+  $('profile-download').disabled = !p;
+}
+
+function downloadProfile() {
+  const name = $('profile').value;
+  if (!name) return;
+  const a = el('a', { href: `/api/profiles/${encodeURIComponent(name)}/file`, download: state.profiles[name].file });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 async function loadExamples() {
@@ -365,6 +375,7 @@ $('profile').addEventListener('change', () => {
   showDescription();
   if ($('profile').value && $('document').value.trim()) check();
 });
+$('profile-download').addEventListener('click', downloadProfile);
 $('example').addEventListener('change', pickExample);
 $('check').addEventListener('click', check);
 $('preview-apply').addEventListener('click', applyPending);
