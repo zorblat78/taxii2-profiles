@@ -2,8 +2,10 @@
 // All text from the server or the user's files is inserted with textContent, never as HTML.
 'use strict';
 
+// Shorthand for document.getElementById.
 const $ = (id) => document.getElementById(id);
 
+// Headings shown on error cards, one per validator error_type (unknown types show the raw name).
 const ERROR_TITLES = {
   missing_type: 'Missing objects',
   forbidden_type: 'Objects not allowed',
@@ -18,6 +20,8 @@ const ERROR_TITLES = {
   forbidden_embedded: 'Reference not allowed',
 };
 
+// Everything the page remembers between actions. The server keeps nothing: the submission text in
+// the #document box is the current document and is sent with every request.
 const state = {
   history: [],        // earlier submission texts, for undo
   modified: false,    // has a fix been applied since the file was loaded?
@@ -27,6 +31,8 @@ const state = {
   profiles: {},       // name -> profile summary from /api/profiles
 };
 
+// Create an element: el('a', {href, class, onclick}, child, ...). Children may be strings (added as
+// text, never parsed as HTML), elements, arrays of either, or null/false (skipped).
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -42,6 +48,7 @@ function el(tag, attrs = {}, ...children) {
 }
 
 
+// POST payload as JSON to url and return the parsed JSON answer (errors come back as JSON too).
 async function post(url, payload) {
   const res = await fetch(url, {
     method: 'POST',
@@ -53,6 +60,8 @@ async function post(url, payload) {
 
 // ---------------------------------------------------------------- inputs
 
+// When a file is chosen in input, put its text into the textarea target. For the submission
+// (isDocument) also remember its name for downloads and forget the undo history.
 function readFile(input, target, isDocument) {
   input.addEventListener('change', () => {
     const file = input.files[0];
@@ -65,17 +74,21 @@ function readFile(input, target, isDocument) {
   });
 }
 
+// A new submission was loaded: there is nothing to undo and nothing changed to download.
 function resetHistory() {
   state.history = [];
   state.modified = false;
   updateButtons();
 }
 
+// Show Undo only when there is something to undo, and Download only after a fix was applied.
 function updateButtons() {
   $('undo').hidden = state.history.length === 0;
   $('download').hidden = !state.modified;
 }
 
+// Fill the profile list from /api/profiles. Invalid profiles are listed but disabled, with the
+// reason as a tooltip; if only one profile is usable it is selected.
 async function loadProfiles() {
   const data = await (await fetch('/api/profiles')).json();
   const select = $('profile');
@@ -96,6 +109,7 @@ async function loadProfiles() {
     (bad ? `; ${bad} could not be used (hover for why)` : '');
 }
 
+// Show the chosen profile's description and question_order warnings under the list.
 function showDescription() {
   const p = state.profiles[$('profile').value];
   const box = $('profile-description');
@@ -106,6 +120,7 @@ function showDescription() {
   $('profile-download').disabled = !p;
 }
 
+// Download the chosen profile's file, as it is on the server.
 function downloadProfile() {
   const name = $('profile').value;
   if (!name) return;
@@ -115,12 +130,14 @@ function downloadProfile() {
   a.remove();
 }
 
+// Fill the sample submission list from /api/examples (hidden when there are none).
 async function loadExamples() {
   const names = await (await fetch('/api/examples')).json();
   names.forEach((n) => $('example').appendChild(el('option', { value: n }, n)));
   $('example').hidden = names.length === 0;
 }
 
+// Load the chosen sample into the submission box and check it if a profile is chosen.
 async function pickExample() {
   const name = $('example').value;
   if (!name) return;
@@ -133,6 +150,8 @@ async function pickExample() {
 
 // ---------------------------------------------------------------- checking
 
+// Validate the submission against the chosen profile and show the result. checkSeq makes sure
+// that if checks overlap, only the answer to the latest one is shown.
 async function check() {
   if (!$('profile').value) {
     render({ status: 'request_error', messages: ['Choose a profile first.'] });
@@ -150,6 +169,8 @@ async function check() {
   }
 }
 
+// The objects in the submission box (envelope, bundle, list or single object); [] if it is not
+// valid JSON.
 function currentObjects() {
   try {
     const doc = JSON.parse($('document').value);
@@ -160,6 +181,9 @@ function currentObjects() {
   return [];
 }
 
+// Show a /api/validate result: the pass/fail banner, one card per error, the object list and the
+// diagram (objects the errors point at are highlighted in both). Also lets the guided builder
+// (builder.js, if loaded) offer its questions for the errors it can help with.
 function render(result) {
   $('result').hidden = false;
   const banner = $('banner');
@@ -202,6 +226,7 @@ function render(result) {
   if (typeof offerQuestions === 'function') offerQuestions(result);  // builder.js
 }
 
+// A link that scrolls to an object in the object list.
 function idLink(id) {
   return el('a', { href: '#obj-' + id, class: 'id-link', onclick: (ev) => { ev.preventDefault(); showObject(id); } }, id);
 }
@@ -221,10 +246,13 @@ function linkify(text) {
   return frag;
 }
 
+// A button that previews one suggested fix (a label and its operations, from the guidance).
 function fixButton(fix) {
   return el('button', { class: 'fix', onclick: () => previewFix(fix.label, fix.operations) }, fix.label);
 }
 
+// The card for one error: its heading, the guidance (headline, lines, options with their fixes,
+// fix buttons) and, folded away, the validator's raw output. See webapp/guidance.py for the shape.
 function errorCard(err, index) {
   const g = err.guidance;
   const card = el('article', { class: 'error-card', id: 'err-' + index },
@@ -252,6 +280,8 @@ function errorCard(err, index) {
   return card;
 }
 
+// List every object of the submission, folded, with its JSON and an Edit button. Highlighted ids
+// (those the errors point at) are marked.
 function renderObjects(objects, highlighted) {
   const box = $('objects');
   box.replaceChildren();
@@ -267,6 +297,7 @@ function renderObjects(objects, highlighted) {
   });
 }
 
+// Open an object in the list, scroll to it and briefly flash it.
 function showObject(id) {
   const node = document.getElementById('obj-' + id);
   if (!node) return;
@@ -278,6 +309,9 @@ function showObject(id) {
 
 // ---------------------------------------------------------------- fixes
 
+// Ask the server to apply operations to a copy of the submission (/api/preview) and show the
+// result in the preview dialog: each changed object with notes and a diff, and what the check
+// says afterwards. Nothing changes until the user presses Apply (applyPending).
 async function previewFix(label, operations) {
   const response = await post('/api/preview', {
     profile: $('profile').value, document: $('document').value, operations,
@@ -314,6 +348,7 @@ async function previewFix(label, operations) {
   $('preview').showModal();
 }
 
+// A unified diff with added and removed lines coloured.
 function diffView(diff) {
   const pre = el('pre', { class: 'diff' });
   diff.split('\n').forEach((line) => {
@@ -324,6 +359,9 @@ function diffView(diff) {
   return pre;
 }
 
+// Apply the previewed fix: keep the old text for Undo, put the changed submission in the box and
+// show the check result the preview already has (no new request). checkSeq++ discards any check
+// still in flight for the old text.
 function applyPending() {
   const p = state.pending;
   if (!p || p.response.status !== 'ok') return;
@@ -336,6 +374,7 @@ function applyPending() {
   render(p.response.result);
 }
 
+// Save text as a JSON file in the browser.
 function download(text, name) {
   const blob = new Blob([text], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: name });
@@ -344,10 +383,12 @@ function download(text, name) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
 }
 
+// The download name: the loaded file's name with -fixed added.
 function fixedName() {
   return state.fileName.replace(/(\.json)?$/i, '-fixed.json');
 }
 
+// Open the dialog for editing one object's JSON by hand.
 function openEditor(id) {
   const obj = currentObjects().find((o) => o.id === id);
   if (!obj) return;
@@ -357,6 +398,7 @@ function openEditor(id) {
   $('editor').showModal();
 }
 
+// Preview the hand-edited object as a replace_object fix, like any other fix.
 function previewEdit() {
   let obj;
   try { obj = JSON.parse($('editor-text').value); } catch (e) {
@@ -370,6 +412,7 @@ function previewEdit() {
 
 // ---------------------------------------------------------------- wiring
 
+// Connect the page's buttons and lists to the functions above, then load the lists.
 readFile($('document-file'), 'document', true);
 $('profile').addEventListener('change', () => {
   showDescription();

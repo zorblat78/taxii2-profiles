@@ -4,6 +4,8 @@
 // Uses el(), $(), post(), render(), diffView() and download() from app.js.
 'use strict';
 
+// The wizard's state. answers is sent whole with every request (see buildPayload); the server
+// answers with steps (/api/build/plan) or a built and checked submission (/api/build/generate).
 const wiz = {
   open: false,
   profile: '',
@@ -19,10 +21,14 @@ const wiz = {
   seq: 0,
 };
 
+// A random seed for this wizard session. The server derives every generated id from it, so the
+// same answers give the same ids on every request.
 function newSeed() {
   return (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
 }
 
+// The body of every /api/build/* request: the profile, the uploaded submission, all answers so far,
+// and the seed and timestamp that keep generated ids and times stable.
 function buildPayload() {
   return {
     profile: wiz.profile, document: wiz.document, answers: wiz.answers,
@@ -30,6 +36,8 @@ function buildPayload() {
   };
 }
 
+// Start the wizard for the chosen profile: empty (Build a submission) or on top of the submission
+// in the box (fromDocument, "Answer remaining questions"). Fetches the first plan and shows step 1.
 async function openWizard(fromDocument) {
   const profile = $('profile').value;
   const p = state.profiles[profile];
@@ -74,6 +82,7 @@ function adoptPlan(plan) {
   }
 }
 
+// Hide the wizard (its answers are kept until it is opened again, which starts afresh).
 function closeWizard() {
   wiz.open = false;
   $('wizard').hidden = true;
@@ -81,6 +90,7 @@ function closeWizard() {
 
 // ---------------------------------------------------------------- progress
 
+// The short name of a step in the progress list (step titles shared by two types get the type).
 function stepName(step) {
   if (step.kind === 'marking') return 'Marking';
   if (step.kind === 'fix') return 'Uploaded ' + step.type;
@@ -89,6 +99,8 @@ function stepName(step) {
   return same ? `${step.title} (${step.type})` : step.title;
 }
 
+// Draw the numbered progress list. Earlier steps can always be revisited; later ones only when the
+// current step is complete.
 function showProgress() {
   const list = $('wizard-progress');
   list.replaceChildren();
@@ -119,6 +131,7 @@ function clearDiagram() {
 
 // ---------------------------------------------------------------- one step
 
+// Draw the current step (or the review after the last one) in the wizard box.
 function showStep() {
   showProgress();
   $('wizard-error').hidden = true;
@@ -135,6 +148,9 @@ function showStep() {
   else if (step.kind === 'fix') fixStep(box, step);
 }
 
+// A step for one rule: the uploaded objects that already count toward it (folded, editable), one
+// fieldset per new object, and Add/Remove buttons within the rule's and the type's limits. New
+// objects below the number the rule needs (step.need) cannot be removed.
 function slotStep(box, step) {
   if (step.existing.length) {
     box.append(el('p', { class: 'existing' }, 'Already in your submission. Open one to see or change its answers:'));
@@ -211,6 +227,8 @@ function typeRoom(type) {
   return step.type_max - typeCount(type);
 }
 
+// The starting answers for a new object: each field's default (timestamps: the wizard's timestamp).
+// Optional questions without a default start unanswered.
 function defaults(fields) {
   const values = {};
   fields.forEach((f) => {
@@ -222,12 +240,14 @@ function defaults(fields) {
 }
 
 // nothing but default or empty values
+// True when an object's answers are still only defaults or empty, so a new plan may replace them.
 function untouched(fields, values) {
   const d = defaults(fields);
   return Object.entries(values).every(([k, v]) => v === null || v === undefined || v === ''
     || JSON.stringify(v) === JSON.stringify(d[k]) || (fields.find((f) => f.path === k) || {}).kind === 'timestamp');
 }
 
+// The TLP marking step: one radio button per marking.
 function markingStep(box, step) {
   const group = el('div', { class: 'checks' });
   step.options.forEach((o) => {
@@ -239,6 +259,9 @@ function markingStep(box, step) {
   box.append(group);
 }
 
+// A step for an uploaded object that matches no rule: pick the rule it is meant to match (which
+// asks the server for a new plan), then answer what it is missing; its other answers are shown
+// with their current values and can be changed too.
 function fixStep(box, step) {
   const select = el('select', {});
   select.append(el('option', { value: '' }, 'Leave it as it is'));
@@ -294,6 +317,9 @@ async function replan() {
 
 // ---------------------------------------------------------------- fields
 
+// One question: a label, an input suited to the field's kind (see webapp/stixschema.py for the
+// kinds), its help text, and hidden while its `when` condition does not hold. Every change is
+// written to values[f.path] and onChange() is called.
 function fieldInput(f, values, onChange = () => {}) {
   const id = 'f-' + Math.random().toString(36).slice(2);
   const row = el('div', { class: 'field', 'data-path': f.path });
@@ -456,6 +482,8 @@ const FIDELITY_PICKER = {
   year: { type: 'number', min: '1', max: '9999', step: '1', placeholder: 'Year' },
 };
 
+// A Date as a STIX timestamp. With a fidelity, the parts finer than it are zeroed (month and day
+// become 01), so the value carries no more precision than it claims.
 function stixTime(d, fidelity) {
   const pad = (n, w = 2) => String(n).padStart(w, '0');
   if (!fidelity) return d.toISOString();
@@ -468,6 +496,8 @@ function stixTime(d, fidelity) {
     + `${pad(part(4, u.mi, 0))}:${pad(part(5, u.s, 0))}Z`;
 }
 
+// A timestamp question: a text box (the STIX value), a date/time picker kept in step with it, and a
+// Now button. fidelityOf() reads the object's matching *_fidelity answer, which decides the picker.
 function timestampInput(id, v, set, fidelityOf = () => undefined) {
   const pad = (n, w = 2) => String(n).padStart(w, '0');
   const text = el('input', { id, type: 'text', placeholder: 'YYYY-MM-DDTHH:MM:SS.sssZ' });
@@ -533,10 +563,12 @@ function withSuggestions(input, f, row, id) {
   row.append(el('datalist', { id: listId }, f.suggestions.map((s) => el('option', { value: s }))));
 }
 
+// True if a field applies: it has no `when`, or the answer it depends on has the given value.
 function whenHolds(f, values) {
   return !f.when || values[f.when.path] === f.when.value;
 }
 
+// Show or hide a container's conditional fields after an answer they depend on changed.
 function refreshWhen(container, values) {
   if (!container) return;
   container.querySelectorAll('.field[data-when]').forEach((row) => {
@@ -545,6 +577,8 @@ function refreshWhen(container, values) {
   });
 }
 
+// True if a required field has no answer. A checkbox always has one (false); a list of objects
+// needs every value asked inside it.
 function emptyValue(f, v) {
   if (f.kind === 'boolean') return false;
   if (f.kind === 'objects') {
@@ -608,6 +642,9 @@ function stepComplete(i, show = false) {
 
 // ---------------------------------------------------------------- generate and review
 
+// Build and check the submission from the current answers (/api/build/generate), then show the
+// review and the diagram. Errors marked supply_as_stix are not highlighted: the questions do not
+// cover them. wiz.seq drops answers to older requests.
 async function checkSubmission() {
   const seq = ++wiz.seq;
   const payload = buildPayload();
@@ -629,6 +666,9 @@ async function checkSubmission() {
   if (wiz.index >= wiz.steps.length) showStep();
 }
 
+// The review step: the Check submission button, unanswered steps, problems with the answers, link
+// questions, the check result (split into problems with the answers and content to supply as STIX),
+// every change with its diff, and Use this submission / Download (only for an up-to-date result).
 function showReview(box) {
   box.append(el('h3', {}, 'Review'));
   const stale = outOfDate();
@@ -690,6 +730,9 @@ function showReview(box) {
   box.append(el('div', { class: 'controls' }, use, save));
 }
 
+// The link questions the server asked (which object a reference or relationship should point at),
+// grouped. Groups whose questions share the same choices get a "Set all to…" list, and changing
+// one answer offers to use it for the rest of the group. Answers are used at the next check.
 function linkQuestions(box, links) {
   const apply = el('p', { class: 'hint', hidden: '' }, 'Press Check submission to use these link choices.');
   const changed = () => { apply.hidden = false; };
@@ -750,6 +793,7 @@ function linkQuestions(box, links) {
   box.append(apply);
 }
 
+// Put the built submission in the checker's submission box (undoable) and show its check result.
 function useResult(text, result) {
   state.history.push($('document').value);
   $('document').value = text;
@@ -772,11 +816,13 @@ function offerQuestions(result) {
 
 // ---------------------------------------------------------------- wiring
 
+// Show "Build a submission" only for profiles that have questions.
 function updateBuildButton() {
   const p = state.profiles[$('profile').value];
   $('build-new').hidden = !(p && p.has_questions);
 }
 
+// Wiring: the wizard's buttons, and closing the wizard when another profile is chosen.
 $('profile').addEventListener('change', () => { updateBuildButton(); if (wiz.open) closeWizard(); });
 $('build-new').addEventListener('click', () => openWizard(false));
 $('wizard-close').addEventListener('click', closeWizard);

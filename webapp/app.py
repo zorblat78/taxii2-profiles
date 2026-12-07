@@ -13,9 +13,14 @@ passes its settings as these arguments (for example `--port "$PORT"` in its star
 Routes:
     GET  /                      the GUI
     GET  /api/profiles          the profiles found in the profile folder, by name
+    GET  /api/profiles/<name>/file  download one profile file as it is on disk
     POST /api/validate          {"profile": name, "document"} -> validation result with guidance
     POST /api/preview           {"profile": name, "document", "operations"} -> changes, new
                                 document and its validation result
+    POST /api/build/plan        {"profile": name, "document"?, "answers"} -> the guided builder's
+                                questions (steps), see builder.py
+    POST /api/build/generate    same body -> the steps plus the objects built from the answers,
+                                shown as a fix preview with its validation result
     GET  /api/examples          sample submissions from examples/stix
     GET  /api/examples/file     ?name=<file> returns one sample submission
 
@@ -35,6 +40,7 @@ from flask import Flask, abort, jsonify, render_template, request, send_file, ur
 from . import service
 from .profiles import ProfileLibrary
 
+# Sample submissions offered in the GUI unless --samples or --no-samples says otherwise.
 SAMPLES_DIR = service.REPO_ROOT / 'examples' / 'stix'
 DEFAULT_MAX_UPLOAD_MB = 10
 
@@ -72,9 +78,11 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
 
     @app.context_processor
     def asset_urls():
+        """Give templates an asset(filename) function that returns a cache-busting static URL."""
         # static URLs carry the file's modification time, so a browser never keeps running an old
         # copy of the wizard's scripts after the app is updated
         def asset(filename: str) -> str:
+            """The URL of a static file, with ?v=<modification time> appended."""
             try:
                 version = int((Path(app.static_folder) / filename).stat().st_mtime)
             except OSError:
@@ -82,16 +90,19 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
             return url_for('static', filename=filename, v=version)
         return {'asset': asset}
     app.config['MAX_CONTENT_LENGTH'] = max_upload_bytes
-    app.config['PROFILES'] = library
-    app.json.sort_keys = False
+    app.config['PROFILES'] = library  # main() reads it to print the loaded profiles
+    app.json.sort_keys = False  # keep keys in the order the service built them (e.g. the guidance)
 
     def body() -> Dict[str, Any]:
+        """The request's JSON body, which must be an object; otherwise answers 400."""
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             abort(400, description="Send a JSON object.")
         return data
 
     def chosen_profile(data: Dict[str, Any]):
+        """The Profile named by data["profile"]; answers 400 if there is no such profile or it is
+        not valid. Requests name a profile; they never send profile content."""
         profile = library.get(data.get('profile'))
         if profile is None:
             abort(400, description="Choose one of the listed profiles.")
@@ -101,15 +112,17 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
 
     @app.get('/')
     def index():
+        """The single-page GUI (templates/index.html); everything else is fetched by static/app.js."""
         return render_template('index.html')
 
     @app.get('/api/profiles')
     def api_profiles():
+        """The profile folder and every profile's summary, valid or not (see Profile.summary)."""
         return jsonify({'folder': str(library.folder), 'profiles': library.list()})
 
     @app.get('/api/profiles/<name>/file')
     def api_profile_file(name):
-        # the profile's file exactly as it is in the folder, as a download
+        """The profile's file exactly as it is in the folder, as a download."""
         profile = library.get(name)
         if profile is None or not profile.path.is_file():
             abort(404, description="No such profile.")
@@ -118,6 +131,7 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
 
     @app.post('/api/validate')
     def api_validate():
+        """Check the submitted document against the chosen profile (see service.validate)."""
         data = body()
         profile = chosen_profile(data)
         result = service.validate(profile.template, data.get('document'), validator_options)
@@ -126,6 +140,8 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
 
     @app.post('/api/preview')
     def api_preview():
+        """Apply a fix's operations to the document and re-check it (see service.preview).
+        Answers 400 when the fix cannot be applied or the document cannot be read."""
         data = body()
         profile = chosen_profile(data)
         result = service.preview(profile.template, data.get('document'), data.get('operations'), validator_options)
@@ -134,6 +150,12 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
         return jsonify(result), (400 if result['status'] in ('fix_error', 'input_error') else 200)
 
     def build_request(generate: bool):
+        """Shared body of the two /api/build routes: check the request, then call service.build.
+
+        generate False only plans the questions; True also builds the objects. "seed" and
+        "timestamp" from the request are passed back in every response, so the browser can send
+        them again and get the same generated ids and times on each call.
+        """
         data = body()
         profile = chosen_profile(data)
         if not profile.has_questions:
@@ -151,21 +173,26 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
 
     @app.post('/api/build/plan')
     def api_build_plan():
+        """The guided builder's questions for the profile, given the answers so far."""
         return build_request(False)
 
     @app.post('/api/build/generate')
     def api_build_generate():
+        """Build the submission from the answers and return it as a previewed, validated change."""
         return build_request(True)
 
     @app.get('/api/examples')
     def api_examples():
+        """File names of the sample submissions ([] when samples are off)."""
         if samples_dir is None or not samples_dir.is_dir():
             return jsonify([])
         return jsonify(sorted(p.name for p in samples_dir.glob('*.json')))
 
     @app.get('/api/examples/file')
     def api_example_file():
+        """One sample submission, by file name (?name=...)."""
         name = request.args.get('name', '')
+        # a plain *.json file name only, so the request cannot reach outside the samples folder
         if samples_dir is None or '/' in name or '\\' in name or not name.endswith('.json'):
             abort(404)
         path = samples_dir / name
@@ -177,6 +204,7 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
     @app.errorhandler(404)
     @app.errorhandler(413)
     def json_error(err):
+        """Answer request errors with JSON the GUI can show, instead of Flask's HTML pages."""
         return jsonify({'status': 'request_error', 'messages': [getattr(err, 'description', str(err))]}), err.code
 
     return app
@@ -230,6 +258,9 @@ def app_from_args(args: argparse.Namespace) -> Flask:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    """Command line entry point: parse arguments, load the profiles, print which loaded, and
+    serve with Flask's development server or waitress. Returns the process exit code (2 for a
+    bad setting)."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.server == 'waitress' and args.debug:

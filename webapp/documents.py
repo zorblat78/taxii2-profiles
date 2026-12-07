@@ -19,7 +19,7 @@ def get_objects(document: Any) -> List[Dict[str, Any]]:
         if 'objects' in document:
             items = document.get('objects') or []
         elif document.get('type') == 'bundle' or 'more' in document or 'next' in document:
-            items = []
+            items = []  # an empty bundle or TAXII envelope that has no "objects" key
         else:
             items = [document]
     else:
@@ -48,10 +48,13 @@ def with_objects(document: Any, objects: List[Dict[str, Any]]) -> Any:
 
 
 def index_by_id(objects: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Map each object's STIX id to the object. Objects without a string id are left out;
+    with duplicate ids the last one wins."""
     return {o['id']: o for o in objects if isinstance(o.get('id'), str)}
 
 
 def ref_type(ref: Any) -> str:
+    """The STIX type part of an id ('identity' for 'identity--1234...'), or '' if ref is not an id."""
     if isinstance(ref, str) and '--' in ref:
         return ref.split('--', 1)[0]
     return ''

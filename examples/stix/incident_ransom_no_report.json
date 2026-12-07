@@ -46,6 +46,7 @@
             "created": "2026-05-28T00:56:24.870677Z",
             "modified": "2026-05-28T00:56:24.870677Z",
             "name": "Fake Company",
+            "identity_class": "organization",
             "external_references": [
                 {
                     "source_name": "cage_code",

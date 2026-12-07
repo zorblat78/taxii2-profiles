@@ -29,10 +29,12 @@ from .fixes import apply_operations, FixError  # noqa: E402
 DEFAULT_SCHEMA_PATH = REPO_ROOT / 'schema.json'
 DEFAULT_EXTENSION_DIR = REPO_ROOT / 'extensions'
 
+# Parsed template schemas by absolute path, so schema.json is read once per process.
 _schema_cache: Dict[Path, Dict[str, Any]] = {}
 
 
 def _schema(path: Optional[str | Path] = None) -> Dict[str, Any]:
+    """The template schema at path (default: schema.json in the repository), read once and cached."""
     key = Path(path or DEFAULT_SCHEMA_PATH).resolve()
     if key not in _schema_cache:
         with open(key, 'r', encoding='utf-8') as fh:
@@ -44,13 +46,19 @@ class InputError(ValueError):
     """The profile or the submission could not be read."""
 
     def __init__(self, which: str, message: str):
+        """which: 'profile' or 'submission', the input that failed, so the response can say
+        which box in the GUI to look at. message: may hold several lines, one per problem."""
         super().__init__(message)
         self.which = which
         self.message = message
 
 
 def parse_json(text_or_value: Any, which: str) -> Any:
-    """Accept JSON text or an already parsed value."""
+    """Accept JSON text or an already parsed value.
+
+    which ('profile' or 'submission') names the input in error messages. Raises InputError for
+    empty text, invalid JSON or None.
+    """
     if isinstance(text_or_value, str):
         if not text_or_value.strip():
             raise InputError(which, f"The {which} is empty.")
@@ -64,7 +72,10 @@ def parse_json(text_or_value: Any, which: str) -> Any:
 
 
 def build_validator(profile: Any, options: Optional[Dict[str, Any]] = None) -> STIXTemplateValidator:
-    """Raises InputError for a profile the validator rejects.
+    """Create a validator for one profile with the service's settings.
+
+    Raises InputError for a profile the validator rejects (schema problems or inconsistent rules),
+    with one line per problem.
 
     options (all optional): schema_path, extension_dir, store_dir, max_depth, max_objects, stix_validation.
     """
@@ -83,6 +94,7 @@ def build_validator(profile: Any, options: Optional[Dict[str, Any]] = None) -> S
             max_objects=int(max_objects) if max_objects not in (None, '') else None,
         )
     except ValidationError as exc:
+        # the profile breaks schema.json: keep the validator's details, without its heading line
         lines = [l for l in str(exc.message).splitlines() if l.strip()]
         if lines and lines[0].startswith('Template schema validation failed'):
             lines = lines[1:]
@@ -113,6 +125,8 @@ def validate(profile_in: Any, document_in: Any, options: Optional[Dict[str, Any]
     except (TypeError, ValueError) as exc:
         return {'status': 'input_error', 'which': 'submission', 'messages': [str(exc)]}
 
+    # The validator recorded its rule matches during validate_stix_document; build_guidance
+    # reads them, so it must run before the validator is used again.
     objects = get_objects(document)
     if not errors:
         return {'status': 'pass', 'object_count': len(objects), 'errors': [], 'summary': {}}
@@ -128,13 +142,20 @@ def validate(profile_in: Any, document_in: Any, options: Optional[Dict[str, Any]
         'object_count': len(objects),
         'errors': out_errors,
         'summary': dict(Counter(e.error_type for e in errors)),
+        # these errors stop the validator before the profile's rules are checked, so the GUI
+        # warns that more errors may appear once they are fixed
         'stopped_early': errors[0].error_type in ('invalid_stix', 'object_limit_exceeded'),
     }
 
 
 def preview(profile_in: Any, document_in: Any, operations: List[Dict[str, Any]],
             options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Apply a fix to a copy of the submission, list the changes and re-validate the result."""
+    """Apply a fix to a copy of the submission, list the changes and re-validate the result.
+
+    operations is a fix's operation list (see fixes.py). Returns {"status": "ok", "changes",
+    "document" (the changed submission), "result" (validate() of it)}, or a status of
+    'input_error' / 'fix_error' with messages.
+    """
     try:
         document = parse_json(document_in, 'submission')
     except InputError as exc:
@@ -191,6 +212,8 @@ def build(profile_in: Any, document_in: Any, answers: Any, options: Optional[Dic
         out['steps'] = builder.plan_steps(ctx)
         return out
 
+    # Generated objects are applied like a fix, so the user sees the same change preview and
+    # the result is validated exactly as an upload would be.
     built = builder.generate(ctx)
     base = document if document is not None else {'objects': []}
     if built['operations']:

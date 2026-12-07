@@ -12,6 +12,7 @@ from validator.ProfileValidationError import ProfileValidationError
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
+EXTENSIONS_DIR = ROOT_DIR / 'extensions'
 SCHEMA_PATH = ROOT_DIR / 'schema.json'
 PROFILES_DIR = ROOT_DIR / 'examples' / 'profiles'
 STIX_DIR = ROOT_DIR / 'examples' / 'stix'
@@ -191,15 +192,15 @@ def test_cli_extensions_catch_bad_extension_value():
     case = 'examples/cases/S1_stix_spec_validation'
     base = ('-s', 'schema.json', '-t', f'{case}/profile.json', '-d', f'{case}/bad_extension_value.json')
     assert _run_cli(*base).returncode == 0  # without the extension schemas the bad value is not seen
-    result = _run_cli(*base, '--extensions', 'extensions')
+    result = _run_cli(*base, '--extensions', EXTENSIONS_DIR)
     assert result.returncode == 1
     assert 'is not valid STIX 2.1' in result.stdout and 'determination' in result.stdout
-    assert _run_cli(*base, '--extensions', 'extensions', '--no-stix-validation').returncode == 0
+    assert _run_cli(*base, '--extensions', EXTENSIONS_DIR, '--no-stix-validation').returncode == 0
 
 
 def test_cli_original_examples_pass_with_extensions():
     result = _run_cli('-s', 'schema.json', '-t', 'examples/profiles/basic_incident_schema.json',
-                      '-d', 'examples/stix/incident_ransom_report.json', '--extensions', 'extensions')
+                      '-d', 'examples/stix/incident_ransom_report.json', '--extensions', EXTENSIONS_DIR)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

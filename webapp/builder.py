@@ -5,7 +5,7 @@ first rule of that type whose ``ids`` holds the id, the same first-match-wins or
 uses) and becomes a *slot*: a step of the wizard that produces objects meant to match that rule.
 The builder works in three stages, all stateless (the browser resends every answer):
 
-1. Plan (:func:`plan`). The slots in order, with the fields to ask for each object. Required fields
+1. Plan (:func:`plan_steps`). The slots in order, with the fields to ask for each object. Required fields
    are what STIX requires (stixschema) or what the rule requires (property rules and required
    extensions). Properties the entry's subquestions name that neither requires are optional fields:
    unanswered, they are left out of the object. Slots start with ``min_count`` objects, less any that an uploaded submission
@@ -41,14 +41,18 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import stixschema
 from .documents import describe, get_objects, get_path
 
+# Types whose object_refs may list any other object; the linker offers every object for them.
 CONTAINER_TYPES = {'report', 'grouping', 'note', 'opinion'}
+# Types never offered as the target of a reference the wizard fills in.
 NOT_REFERENCED = {'marking-definition', 'extension-definition', 'language-content'}
+# The four TLP 1.0 markings STIX 2.1 predefines: answer value -> (name, fixed STIX id).
 TLP = {
     'white': ('TLP:WHITE', 'marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9'),
     'green': ('TLP:GREEN', 'marking-definition--34098fce-860f-48ae-8e50-ebd3cc5e41da'),
     'amber': ('TLP:AMBER', 'marking-definition--f88d31f6-486f-44da-b317-01333bde0b82'),
     'red': ('TLP:RED', 'marking-definition--5e57c739-391a-4eb3-b6be-7d15ca92d5ed'),
 }
+# A timestamp already in STIX form (UTC, ending in Z), used as given.
 _TS = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$')
 
 
@@ -70,7 +74,13 @@ def resolve_entry(validator, entry: Any) -> Optional[Dict[str, Any]]:
 
 def question_order_problems(validator, template: Dict[str, Any], extension_dir: Optional[str] = None) -> List[str]:
     """Warnings about a profile's question_order, shown with the profile. They do not stop the
-    profile from being used to check submissions."""
+    profile from being used to check submissions.
+
+    Checks each entry (listed twice, names no rule, answered once although its rule needs more
+    objects, subquestions for properties the wizard does not ask or scales on non-numbers) and
+    each scale_mappings scale for overlapping ranges. Called by profiles.py at startup and by
+    service.build on every builder request.
+    """
     problems: List[str] = []
     seen = set()
     for n, entry in enumerate(template.get('question_order') or [], 1):
@@ -163,6 +173,8 @@ def apply_questions(fields: List[Dict[str, Any]], entry: Optional[Dict[str, Any]
     order = list(subs)
 
     def rank(f):
+        """Position of the field's first subquestion (its own, or one for a value inside it);
+        fields no subquestion names go last, in their original order."""
         own = [order.index(p) for p in [f['path']] + [f"{f['path']}.{x['name']}" for i in f.get('items', []) or []
                                                         for x in i.get('fields', [])] if p in subs]
         return min(own) if own else len(order)
@@ -172,6 +184,7 @@ def apply_questions(fields: List[Dict[str, Any]], entry: Optional[Dict[str, Any]
 # ----------------------------------------------------------------------------- small helpers
 
 def _set_path(obj: Dict[str, Any], path: str, value: Any) -> None:
+    """Set a dotted property path, creating (or replacing non-dict) intermediate levels."""
     parts = path.split('.')
     current = obj
     for part in parts[:-1]:
@@ -198,6 +211,8 @@ def _del_path(obj: Dict[str, Any], path: str) -> None:
 
 
 def _matching_element(elements: List[Any], fixed: Dict[str, Any], used: set) -> Optional[int]:
+    """Index of the first list entry, not already in `used`, that has every fixed value (e.g. the
+    external reference whose source_name is 'cage'); None if there is none."""
     for n, e in enumerate(elements):
         if n not in used and isinstance(e, dict) and all(e.get(k) == x for k, x in fixed.items()):
             return n
@@ -223,6 +238,8 @@ def _view_value(field: Dict[str, Any], obj: Dict[str, Any]) -> Any:
 
 
 def _timestamp(value: Any) -> str:
+    """value as a STIX timestamp (UTC, milliseconds, Z). Accepts any ISO 8601 text (a time
+    without a zone is taken as UTC); anything else, including nothing, gives the current time."""
     if isinstance(value, str) and _TS.match(value.strip()):
         return value.strip()
     if isinstance(value, str) and value.strip():
@@ -238,14 +255,18 @@ def _timestamp(value: Any) -> str:
 
 
 def _empty(value: Any) -> bool:
+    """No answer: None, an empty string, list or dict. (0 and False are answers.)"""
     return value is None or value == '' or value == [] or value == {}
 
 
 def _label(obj: Dict[str, Any]) -> str:
+    """A short human label for an object (documents.describe)."""
     return describe(obj)
 
 
 def _ref_targets(ref_types: List[str], objects: List[Dict[str, Any]], exclude: str) -> List[str]:
+    """Ids of the objects a reference may point at: of the given types (any type if ref_types is
+    empty), never the object itself (exclude), relationships, or NOT_REFERENCED types."""
     ids = []
     for o in objects:
         if o.get('id') == exclude or o.get('type') in NOT_REFERENCED or o.get('type') == 'relationship':
@@ -259,23 +280,28 @@ def _ref_targets(ref_types: List[str], objects: List[Dict[str, Any]], exclude: s
 # ----------------------------------------------------------------------------- slots and fields
 
 class Slot:
+    """One step of the wizard: the objects meant to match one id_map rule."""
+
     def __init__(self, key: str, obj_type: str, rule: Optional[Dict[str, Any]], rule_id: Optional[str],
                  role: Optional[str] = None, listed: bool = True):
-        self.key = key
+        """Make a slot; Context._slots fills in entry and existing afterwards."""
+        self.key = key  # "<type>:<rule id>", the key answers are filed under
         self.obj_type = obj_type
-        self.rule = rule
+        self.rule = rule  # the id_map rule; None for an author step with no matching rule
         self.rule_id = rule_id
-        self.role = role
-        self.listed = listed
+        self.role = role  # 'author' for the "who are you" step, else None
+        self.listed = listed  # False for an author step the builder added itself (not in question_order)
         self.entry: Dict[str, Any] = {}  # the question_order entry: name and subquestions
-        self.existing: List[str] = []
+        self.existing: List[str] = []  # ids of uploaded objects that already count toward the rule
 
     @property
     def rule_name(self) -> Optional[str]:
+        """The rule's name, as errors and matches use it (None without a rule)."""
         return self.rule.get('name', '<unnamed>') if self.rule else None
 
     @property
     def min_count(self) -> int:
+        """How many objects the rule needs (1 when there is no rule)."""
         if self.rule is None:
             return 1
         return int(self.rule.get('min_count', 1))
@@ -293,6 +319,8 @@ class Slot:
 
     @property
     def need(self) -> int:
+        """How many new objects the step starts with: what the rule still lacks after the uploaded
+        objects, but never more than the step may still hold."""
         need = max(0, self.min_count - len(self.existing))
         if self.max_count is not None:
             need = min(need, max(0, self.max_count - len(self.existing)))
@@ -305,9 +333,13 @@ def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extensi
     those). Later entries for the same path replace earlier ones. Properties that neither STIX nor
     the rule requires but that a subquestion of the question_order entry names are added as
     optional fields (required False): left unanswered, they are left out of the object."""
+    # Built up in layers, each overriding the last for the same path:
+    #   STIX's own properties -> required extensions -> the rule's property rules ->
+    #   impact sub-extensions -> optional properties named by subquestions.
     fields: Dict[str, Dict[str, Any]] = {}
 
     def put(field: Dict[str, Any]) -> None:
+        """Add a field, replacing any earlier one for the same path."""
         fields[field['path']] = field
 
     for f in stixschema.object_fields(obj_type, extension_dir):
@@ -318,6 +350,7 @@ def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extensi
         for f in stixschema.extension_fields(extension_dir, ext_id, obj_type):
             put(dict(f, source='extension'))
 
+    # each property rule turns its property into a question of the matching kind
     for key, prule in (rule.get('property_rules') or {}).items():
         base = (fields.get(key) or ('.' in key and stixschema.path_field(obj_type, key, extension_dir))
                 or stixschema.property_schema(obj_type, key, extension_dir))
@@ -328,7 +361,7 @@ def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extensi
             f.update(kind='enum', options=values)
             f.pop('suggestions', None)
             if len(values) == 1:
-                f['fixed'] = values[0]
+                f['fixed'] = values[0]  # only one allowed value: set it without asking
         elif rt == 'string_array':
             elements = prule.get('elements', [])
             f.update(kind='multi', options=[e['value'] for e in elements],
@@ -384,6 +417,7 @@ def fields_for(validator, obj_type: str, rule: Optional[Dict[str, Any]], extensi
         f.pop('fixed', None)
         put(f)
 
+    # finish every field: a label, required or not, and the default answer the wizard starts with
     out = []
     for f in fields.values():
         f = dict(f)
@@ -437,6 +471,11 @@ class Context:
 
     def __init__(self, validator, template: Dict[str, Any], document: Any, answers: Dict[str, Any],
                  extension_dir: Optional[str], seed: Optional[str], timestamp: Optional[str]):
+        """validator/template: the chosen profile. document: an uploaded submission to build on,
+        or None. answers: everything the browser has collected so far (keys such as instances,
+        edits, rule_choice, fixes, marking, links). seed/timestamp: sent back by the browser so
+        generated ids and times stay the same between requests; new ones are made if missing.
+        """
         self.validator = validator
         self.template = template
         self.document = document
@@ -445,6 +484,7 @@ class Context:
         self.seed = seed if isinstance(seed, str) and seed else str(uuid.uuid4())
         self.timestamp = _timestamp(timestamp)
         self.objects = [copy.deepcopy(o) for o in get_objects(document)] if document is not None else []
+        # which uploaded objects already match which rules (empty when building from scratch)
         self.matches = validator.match_rules(self.objects) if self.objects else {
             'ids_by_rule_id': {}, 'ids_by_rule_name': {}, 'rule_of_object': {}, 'relationships_by_rule': {},
             'unmatched': {}}
@@ -459,6 +499,9 @@ class Context:
         return f"{obj_type}--{uuid.UUID(bytes=digest[:16], version=4)}"
 
     def _slots(self) -> List[Slot]:
+        """The wizard's steps in order: one per question_order entry, plus an author step first
+        when the profile requires created_by_ref. Each slot is told which uploaded objects
+        already count toward its rule."""
         v = self.validator
         slots: List[Slot] = []
         seen = set()
@@ -474,6 +517,8 @@ class Context:
             slot.entry = entry
             slots.append(slot)
 
+        # The author step reuses the first identity step whose rule created_by_ref may point at;
+        # if none is listed, an unlisted step is made for the first matching identity rule.
         if self.author_required:
             author = None
             for s in slots:
@@ -508,12 +553,15 @@ class Context:
 
     @property
     def author_slot(self) -> Optional[Slot]:
+        """The "who are you" slot, if the profile needs one (it is always first)."""
         return self.slots[0] if self.slots and self.slots[0].role == 'author' else None
 
 
 # ----------------------------------------------------------------------------- plan
 
 def _instances(ctx: Context, slot: Slot) -> List[Dict[str, Any]]:
+    """The answers for each new object of a step: what the browser sent (trimmed to what the step
+    may hold), or, on the first request, slot.need empty answer sets."""
     answered = (ctx.answers.get('instances') or {}).get(slot.key)
     if isinstance(answered, list):
         items = [a if isinstance(a, dict) else {} for a in answered]
@@ -524,6 +572,9 @@ def _instances(ctx: Context, slot: Slot) -> List[Dict[str, Any]]:
 
 
 def _values_with_defaults(fields: List[Dict[str, Any]], values: Dict[str, Any], ctx: Context) -> Dict[str, Any]:
+    """One object's answers for the asked fields, with unanswered required fields (and timestamp
+    fidelities) filled with their default, or the request's timestamp for timestamps. The
+    per-object _attribution choice is passed through."""
     out = {}
     for f in asked(fields):
         v = values.get(f['path'])
@@ -540,18 +591,27 @@ def _values_with_defaults(fields: List[Dict[str, Any]], values: Dict[str, Any], 
 
 
 def _field_view(f: Dict[str, Any]) -> Dict[str, Any]:
+    """The parts of a field the browser needs to draw its input (static/builder.js)."""
     keys = ('path', 'name', 'label', 'kind', 'options', 'suggestions', 'locked', 'allow_other', 'items',
             'minimum', 'maximum', 'help', 'stix_help', 'required', 'default', 'when', 'pair', 'scale', 'value_kind', 'scale_name')
     return {k: f[k] for k in keys if k in f}
 
 
 def _rule_help(slot: Slot) -> str:
+    """The rule's description, shown as the step's help text ('' if it has none)."""
     if slot.rule and isinstance(slot.rule.get('description'), str):
         return slot.rule['description']
     return ''
 
 
 def plan_steps(ctx: Context) -> List[Dict[str, Any]]:
+    """The wizard's steps, in the order the browser shows them.
+
+    Kinds of step: 'slot' (objects for one rule, including "who are you"), 'marking' (the TLP
+    marking) and 'fix' (an uploaded object that matches no rule). Each slot step carries its
+    fields, the answers for each new object (with defaults filled in), the uploaded objects that
+    already count, and the rule's and type's limits so the browser can enforce them.
+    """
     v = ctx.validator
     steps: List[Dict[str, Any]] = []
     index = {o.get('id'): o for o in ctx.objects}
@@ -597,6 +657,7 @@ def plan_steps(ctx: Context) -> List[Dict[str, Any]]:
 
 
 def _edits(ctx: Context, stix_id: str) -> Dict[str, Any]:
+    """The person's changes to one uploaded object (answers['edits'][id]), as path -> value."""
     edits = (ctx.answers.get('edits') or {}).get(stix_id)
     return edits if isinstance(edits, dict) else {}
 
@@ -661,6 +722,7 @@ def _apply_edits(obj: Dict[str, Any], fields: List[Dict[str, Any]], edits: Dict[
 
 
 def _marking_step(ctx: Context) -> Dict[str, Any]:
+    """The "how is this submission marked?" step: a choice of TLP marking, TLP:GREEN by default."""
     value = ctx.answers.get('marking')
     if value not in TLP:
         value = 'green'
@@ -682,6 +744,7 @@ def _unmatched_steps(ctx: Context) -> List[Dict[str, Any]]:
             if obj is None:
                 continue
             rules = v.object_property_map.get(obj_type, [])
+            # the rules it is closest to (fewest failed checks) are offered first
             ranked = sorted(rules, key=lambda r: sum(len(x) for x in v.id_rule_failures(obj, r).values()))
             chosen_name = choices.get(stix_id)
             chosen = next((r for r in rules if r.get('name') == chosen_name), None)
@@ -721,6 +784,10 @@ def _unmatched_steps(ctx: Context) -> List[Dict[str, Any]]:
 # ----------------------------------------------------------------------------- generate
 
 def _convert(field: Dict[str, Any], value: Any, problems: List[str], where: str) -> Any:
+    """An answer converted to the JSON value the field's property needs (number, boolean,
+    timestamp, list of strings, list of objects, ...). Returns None for no answer, or for one that
+    cannot be converted, in which case a message is added to problems. `where` names the object
+    in that message."""
     kind = field['kind']
     if _empty(value):
         return None
@@ -763,6 +830,10 @@ def _convert(field: Dict[str, Any], value: Any, problems: List[str], where: str)
 
 def _apply_fields(obj: Dict[str, Any], fields: List[Dict[str, Any]], values: Dict[str, Any], ctx: Context,
                   problems: List[str], where: str) -> None:
+    """Write answers into obj. Fixed values are always written; an unanswered required field
+    gets its default (or the request's timestamp); an unanswered optional one is left out.
+    References are skipped (the Linker fills them), as are fields whose `when` condition (e.g.
+    the impact_category that selects an extension) does not hold."""
     for f in fields:
         if f['kind'] in ('ref', 'refs', 'json'):
             continue
@@ -792,6 +863,9 @@ def _apply_fields(obj: Dict[str, Any], fields: List[Dict[str, Any]], values: Dic
 
 def _new_object(ctx: Context, slot: Slot, index: int, fields: List[Dict[str, Any]], values: Dict[str, Any],
                 problems: List[str]) -> Dict[str, Any]:
+    """A new STIX object for the index-th answer set of a slot. SDOs get a seeded id and the
+    request's timestamp; an SCO's id is computed from its properties once they are set. A type
+    defined by a new-SDO extension gets that extension."""
     obj: Dict[str, Any] = {'type': slot.obj_type, 'spec_version': '2.1'}
     sco = stixschema.is_sco(slot.obj_type)
     if not sco:
@@ -822,6 +896,8 @@ def _sco_id(ctx: Context, obj: Dict[str, Any], name: str) -> str:
 
 def _attribute(ctx: Context, obj: Dict[str, Any], values: Dict[str, Any], author_id: Optional[str],
                marking_id: Optional[str]) -> None:
+    """Set created_by_ref (unless the person chose no attribution for this object, or it is an
+    SCO, which has no created_by_ref) and the marking on a generated object."""
     if stixschema.is_sco(obj['type']):
         if marking_id:
             obj['object_marking_refs'] = [marking_id]
@@ -836,19 +912,29 @@ class Linker:
     """Adds the relationships and references the profile's rules require."""
 
     def __init__(self, ctx: Context, objects: List[Dict[str, Any]], generated: set, attribution):
+        """objects: every object of the result (uploaded and new), changed in place.
+        generated: ids of new objects; relationships the linker adds are added to it."""
         self.ctx = ctx
         self.v = ctx.validator
         self.objects = objects
         self.generated = generated
         self.attribution = attribution  # callable(obj) that sets created_by_ref and markings
         self.answers = ctx.answers.get('links') or {}
-        self.questions: List[Dict[str, Any]] = []
+        self.questions: List[Dict[str, Any]] = []  # link questions asked so far, sent to the browser
 
     def index(self) -> Dict[str, Dict[str, Any]]:
+        """The current objects by id (rebuilt on each call, as objects are added)."""
         return {o.get('id'): o for o in self.objects}
 
     def choose(self, key: str, group: str, prompt: str, options: List[str], default: Any, multi: bool = False) -> Any:
-        """The answer to a link question, asking only when there is a real choice."""
+        """The answer to a link question, asking only when there is a real choice.
+
+        key identifies the question between requests; group puts similar questions together so
+        the browser can apply one answer to all of them. With no options the answer is None (or
+        []); with one option (single choice) it is taken without asking. Otherwise the question is
+        recorded in self.questions and the person's earlier answer, if still valid, or the
+        default is returned.
+        """
         if not options:
             return [] if multi else None
         if not multi and len(options) == 1:
@@ -867,10 +953,13 @@ class Linker:
         return value
 
     def matches(self) -> Dict[str, Any]:
+        """Run the validator's rule matching over the current objects (they change as links are made)."""
         return self.v.match_rules(self.objects)
 
     # -- property rules that name a referenced type (they decide which rule an object matches)
     def property_refs(self, fields_by_id: Dict[str, List[Dict[str, Any]]]) -> None:
+        """Fill empty reference properties that a property rule requires (referenced_type or
+        reference_list). These run first because they decide which rule an object matches."""
         index = self.index()
         for stix_id, fields in fields_by_id.items():
             obj = index[stix_id]
@@ -890,6 +979,14 @@ class Linker:
 
     # -- relationship rules
     def relationships(self) -> None:
+        """Add the relationships each relationship rule requires.
+
+        'full' coverage on a side: every object on that side is related to every object on the
+        other. 'covered': each object on that side gets at least one relationship, to a partner
+        chosen by a link question when there is a choice. Rules that are 'partial' on both sides,
+        or that leave a side unrestricted, need nothing. New relationships get the rule's
+        relationship_type (else related-to) and any single-valued enum properties it requires.
+        """
         m = self.matches()
         by_rule_id = m['ids_by_rule_id']
         index = self.index()
@@ -953,6 +1050,13 @@ class Linker:
 
     # -- embedded references
     def embedded(self) -> None:
+        """Fill the reference properties that embedded reference rules require (other than
+        created_by_ref and object_marking_refs, set by _attribute).
+
+        single rules: point each source that has no value at a target, preferring targets no
+        other source uses. List rules with 'full' coverage (or required 'partial'): list every
+        target. 'covered': make sure each target is listed by some source, asking which one.
+        """
         m = self.matches()
         by_rule_id = m['ids_by_rule_id']
         index = self.index()
@@ -1014,6 +1118,8 @@ class Linker:
 
     # -- references STIX requires that no rule filled
     def required_refs(self, fields_by_id: Dict[str, List[Dict[str, Any]]]) -> None:
+        """Last: fill references STIX itself requires that no profile rule filled, such as a
+        report's object_refs or a sighting's sighting_of_ref, asking when there is a choice."""
         index = self.index()
         for stix_id, fields in fields_by_id.items():
             obj = index[stix_id]
@@ -1050,7 +1156,7 @@ def generate(ctx: Context) -> Dict[str, Any]:
     generated: set = set()
     fields_by_id: Dict[str, List[Dict[str, Any]]] = {}
 
-    # fixes to uploaded objects the person matched to a rule
+    # 1. fixes to uploaded objects the person matched to a rule
     for step in steps:
         if step['kind'] == 'fix' and step['value']:
             obj = next(o for o in objects if o.get('id') == step['id'])
@@ -1067,7 +1173,7 @@ def generate(ctx: Context) -> Dict[str, Any]:
             _apply_edits(obj, fields, changed, ctx, problems)
             fields_by_id[obj['id']] = fields
 
-    # marking
+    # 2. marking: add the TLP marking-definition object if the profile allows that type
     marking_id = None
     marking_step = next((s for s in steps if s['kind'] == 'marking'), None)
     new_objects: List[Dict[str, Any]] = []
@@ -1077,7 +1183,8 @@ def generate(ctx: Context) -> Dict[str, Any]:
         if allowed and not any(o.get('id') == marking_id for o in objects):
             new_objects.append(_tlp_object(marking_step['value']))
 
-    # author first, so every other object can point at it
+    # 3. one new object per answer set of each slot (the author first, so every other object can
+    # point at it), within the type's max_count; edits to uploaded objects are applied here too
     author_id: Optional[str] = None
     slot_by_key = {s.key: s for s in ctx.slots}
     values_of: Dict[str, Dict[str, Any]] = {}
@@ -1116,6 +1223,7 @@ def generate(ctx: Context) -> Dict[str, Any]:
             author_id = slot.existing[0]
 
     def attribution(obj: Dict[str, Any], values: Optional[Dict[str, Any]] = None) -> None:
+        """Set created_by_ref and marking on a new object (also used by the Linker for relationships)."""
         _attribute(ctx, obj, values or {}, author_id, marking_id)
 
     for obj in new_objects:
@@ -1124,6 +1232,8 @@ def generate(ctx: Context) -> Dict[str, Any]:
         objects.append(obj)
         generated.add(obj['id'])
 
+    # 4. links, in this order: references that decide rule matches, relationships, embedded
+    # references, then references STIX requires
     linker = Linker(ctx, objects, generated, attribution)
     linker.property_refs(fields_by_id)
     linker.relationships()
@@ -1136,6 +1246,7 @@ def generate(ctx: Context) -> Dict[str, Any]:
 
 
 def _tlp_object(name: str) -> Dict[str, Any]:
+    """The predefined STIX 2.1 TLP marking-definition object for 'white', 'green', 'amber' or 'red'."""
     label, stix_id = TLP[name]
     return {
         'type': 'marking-definition', 'spec_version': '2.1', 'id': stix_id,
@@ -1145,6 +1256,8 @@ def _tlp_object(name: str) -> Dict[str, Any]:
 
 
 def _operations(ctx: Context, objects: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The fix operations that turn the uploaded document into the built one: add_object for new
+    objects, replace_object for uploaded objects that changed. service.build previews them."""
     original = {o.get('id'): o for o in get_objects(ctx.document)} if ctx.document is not None else {}
     ops = []
     for obj in objects:
@@ -1171,4 +1284,5 @@ def supply_as_stix(ctx: Context, errors: List[Dict[str, Any]]) -> List[int]:
 
 
 def to_json(value: Any) -> str:
+    """Pretty-printed JSON (2-space indent, non-ASCII kept)."""
     return json.dumps(value, indent=2, ensure_ascii=False)

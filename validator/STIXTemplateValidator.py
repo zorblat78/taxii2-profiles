@@ -716,23 +716,6 @@ class STIXTemplateValidator:
 
     # -- Step 4 ----------------------------------------------------------
 
-    def _object_matches_id_rule(self, obj: Dict[str, Any], rule: Dict[str, Any]) -> bool:
-        required_extensions = rule.get("required_extensions", [])
-        property_rules = rule.get("property_rules", {})
-
-        if _is_placeholder(obj):
-            # nothing is known about an unresolved object except its type and id
-            return not required_extensions and not property_rules
-
-        extensions = obj.get('extensions', {})
-        if not isinstance(extensions, dict) or not all(ext in extensions for ext in required_extensions):
-            return False
-
-        for key, property_rule in property_rules.items():
-            if not self._validate_property_rule(obj, key, property_rule):
-                return False
-        return True
-
     def id_rule_failures(self, obj: Dict[str, Any], rule: Dict[str, Any]) -> Dict[str, List[str]]:
         """Why obj does not match an id_map rule: the rule's required extensions it lacks and the
         keys of its property_rules that do not hold. Both lists are empty when it matches."""
@@ -746,8 +729,9 @@ class STIXTemplateValidator:
         return {
             'missing_extensions': [ext for ext in required_extensions if ext not in extensions],
             'failed_properties': [key for key, prule in property_rules.items()
-                                  if not self._validate_property_rule(obj, key, prule)],
+                                    if not self._validate_property_rule(obj, key, prule)],
         }
+        
 
     def _load_objects_by_id(self, objects_by_id: Dict[str, List[Dict[str, Any]]], obj_type: str,
                             object_list: List[Dict[str, Any]], errors: List[ProfileValidationError],
@@ -762,14 +746,17 @@ class STIXTemplateValidator:
             min_count = rule.get("min_count", 1)
             max_count = rule.get("max_count", None)
             matched = []
+            unmatched = []
 
             # first matching rule wins: matched objects are removed from later rules
-            for obj in list(remaining):
-                if self._object_matches_id_rule(obj, rule):
+            for obj in remaining:
+                failures = self.id_rule_failures(obj, rule)
+                if not failures['missing_extensions'] and not failures['failed_properties']:
                     matched.append(obj)
-                    remaining.remove(obj)
                     for rule_id in rule["ids"]:
                         objects_by_id.setdefault(rule_id, []).append(obj)
+                else:
+                    unmatched.append((obj, failures))
 
             rule_name = rule.get("name", "<unnamed>")
             for obj in matched:
@@ -777,14 +764,14 @@ class STIXTemplateValidator:
             if matched_by_rule is not None:
                 matched_by_rule[rule_name] = matched
             if len(matched) < min_count:
-                # every other object of the type could be changed to match this rule
-                matched_ids = {id(o) for o in matched}
+                # objects no earlier rule claimed could be changed to match this one; their failures
+                # were found above. Objects an earlier rule claimed are left out: rules are meant to be
+                # ordered most specific first, so those objects belong where they are
                 candidates = []
-                for o in object_list:
-                    if id(o) not in matched_ids:
-                        entry = dict(id=o.get('id'), matched_rule=None, **self.id_rule_failures(o, rule))
-                        candidates.append(entry)
-                        pending_candidates.append((entry, o))
+                for o, failures in unmatched:
+                    entry = dict(id=o.get('id'), matched_rule=None, **failures)
+                    candidates.append(entry)
+                    pending_candidates.append((entry, o))
                 errors.append(ProfileValidationError(
                     error_type='no_match',
                     obj_type=obj_type,
@@ -800,6 +787,8 @@ class STIXTemplateValidator:
                     stix_id=None,
                     details={'max_count': max_count, 'found': len(matched), 'matched': [o.get('id') for o in matched]}
                 ))
+
+            remaining = [o for o, _ in unmatched]  # avoids hidden n^2 cost for removing elements from the middle of a list
 
         # matched_rule is known only once every rule has claimed its objects
         for entry, obj in pending_candidates:

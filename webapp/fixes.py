@@ -35,7 +35,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .documents import get_objects, with_objects, describe
 
+# Every operation name apply_operations understands; anything else is rejected with FixError.
 OPS = {'remove_object', 'remove_ref', 'add_ref', 'set_property', 'delete_property', 'add_object', 'replace_object'}
+# References an object cannot exist without: removing what a relationship's source_ref or
+# target_ref, or a sighting's sighting_of_ref, points at removes that object too.
 CASCADE_REF_KEYS = {'source_ref', 'target_ref', 'sighting_of_ref'}
 
 
@@ -44,16 +47,25 @@ class FixError(ValueError):
 
 
 def stix_now() -> str:
+    """The current UTC time as a STIX timestamp with milliseconds, e.g. '2026-01-31T12:00:00.000Z'."""
     return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
 
 
 def _split(path: str) -> List[str]:
+    """Split a dotted property path into its parts; FixError if the path is missing or empty."""
     if not isinstance(path, str) or not path:
         raise FixError("an operation is missing its property path")
     return path.split('.')
 
 
 def _parent(obj: Dict[str, Any], path: str, create: bool) -> Tuple[Dict[str, Any], str]:
+    """Walk a dotted path down to the dict that holds its last part.
+
+    Returns (that dict, last key), so the caller can read, set or delete the property. With
+    create=True, missing (or non-dict) intermediate levels are created as empty dicts, as needed
+    when setting a property inside an extension that is not there yet; with create=False a
+    missing level raises FixError.
+    """
     parts = _split(path)
     current = obj
     for part in parts[:-1]:
@@ -95,6 +107,8 @@ def apply_operations(document: Any, operations: List[Dict[str, Any]]) -> Tuple[A
     if not isinstance(operations, list) or not operations:
         raise FixError("no operations given")
 
+    # Work on deep copies so the caller's document is never changed. `current` is the working
+    # set (id -> object); `order` keeps the original order, with added objects at the end.
     original = {o.get('id'): o for o in get_objects(document)}
     objects = [copy.deepcopy(o) for o in get_objects(document)]
     order = [o.get('id') for o in objects]
@@ -105,11 +119,19 @@ def apply_operations(document: Any, operations: List[Dict[str, Any]]) -> Tuple[A
     explicit_change: set = set()
 
     def need(obj_id: str) -> Dict[str, Any]:
+        """The working copy of an object the operation names; FixError if it is not (or no longer) there."""
         if obj_id not in current:
             raise FixError(f"object {obj_id} is not in the submission")
         return current[obj_id]
 
     def remove(obj_id: str, why: str) -> None:
+        """Remove an object and everything that would dangle without it.
+
+        Works through a queue: relationships and sightings that point at a removed object are
+        queued for removal in turn (with a note saying why), and every other object has the
+        id stripped from its _ref/_refs properties. Notes for the preview are collected in
+        `removed` and `notes`.
+        """
         pending = [(obj_id, why)]
         while pending:
             rid, reason = pending.pop(0)
@@ -198,6 +220,8 @@ def apply_operations(document: Any, operations: List[Dict[str, Any]]) -> Tuple[A
                     raise FixError(f"{obj['id']} {path} does not hold {target}")
             explicit_change.add(obj['id'])
 
+    # Build the result in the original order and describe every change for the preview.
+    # A changed object whose `modified` is older than now gets a new `modified` timestamp.
     timestamp = stix_now()
     changes: List[Dict[str, Any]] = []
     new_objects: List[Dict[str, Any]] = []
@@ -226,6 +250,8 @@ def apply_operations(document: Any, operations: List[Dict[str, Any]]) -> Tuple[A
 
 
 def _diff(before: Optional[Dict[str, Any]], after: Optional[Dict[str, Any]]) -> str:
+    """A unified diff of two objects' pretty-printed JSON, shown in the fix preview.
+    None stands for "no object" (an added or removed object)."""
     a = json.dumps(before, indent=2, ensure_ascii=False).splitlines() if before is not None else []
     b = json.dumps(after, indent=2, ensure_ascii=False).splitlines() if after is not None else []
     return '\n'.join(difflib.unified_diff(a, b, 'before', 'after', lineterm='', n=3))

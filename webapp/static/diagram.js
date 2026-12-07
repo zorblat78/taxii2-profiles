@@ -11,6 +11,8 @@ const DIAGRAM_PANELS = {
   'wizard-diagram': { note: 'wizard-diagram-note', refs: 'wizard-diagram-report-refs' },
 };
 
+// Visualizer settings for one drawing: where the icons are, the impact icon's file name, whether
+// report object_refs are drawn as edges, and readable labels for unnamed impacts.
 function diagramConfig(objects, showReportRefs) {
   const iconDir = document.querySelector('script[src*="stix2viz.js"]').src.replace(/\/stix2viz\.js.*$/, '/icons');
   const config = {
@@ -31,6 +33,10 @@ function diagramConfig(objects, showReportRefs) {
   return config;
 }
 
+// Draw objects into the diagram box boxId, replacing any earlier drawing. flagged is a Set of STIX
+// ids to mark in red (the ids the errors point at); onPick(id) is called when the user clicks an
+// object or relationship. The arguments are remembered so the diagram can be redrawn when the
+// "show report object_refs" checkbox changes. Called by app.js (checker) and builder.js (wizard).
 function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
   const panel = DIAGRAM_PANELS[boxId];
   const diagram = diagrams[boxId] || (diagrams[boxId] = { view: null, last: null });
@@ -78,11 +84,13 @@ function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
   }
 }
 
+// Draw a diagram again with the arguments of its last drawing (after a display option changed).
 function redrawDiagram(boxId) {
   const d = diagrams[boxId];
   if (d && d.last) drawDiagram(d.last.objects, d.last.flagged, d.last.onPick, boxId);
 }
 
+// Redraw a diagram when its "show report object_refs" checkbox is toggled.
 document.addEventListener('DOMContentLoaded', () => {
   for (const [boxId, panel] of Object.entries(DIAGRAM_PANELS)) {
     const box = document.getElementById(panel.refs);

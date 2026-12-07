@@ -87,10 +87,25 @@ def test_property_and_relationship_helpers():
     assert validator.types_for_rule_ids(None) == set()
 
 
+def _two_individuals(doc):
+    for o in doc['objects']:
+        o['identity_class'] = 'individual'
+    return doc
+
+
 def test_no_match_lists_candidates():
+    # objects an earlier rule claimed are not candidates: rules are ordered most specific first
     validator, doc = case('R1_first_match_wins', 'reject_two_orgs.json')
     err = only(validator.validate_stix_document(doc), 'no_match')
-    assert sorted(c['id'] for c in err.details['candidates']) == sorted(validator.match_rules(doc)['ids_by_rule_name']['identity']['organizations'])
+    assert err.rule_name == 'anyone else' and err.details['candidates'] == []
+
+    # objects no earlier rule claimed are; matched_rule names the later rule that claims them
+    validator, doc = case('R1_first_match_wins', 'reject_two_orgs.json')
+    doc = _two_individuals(doc)
+    err = only(validator.validate_stix_document(doc), 'no_match')
+    assert err.rule_name == 'organizations'
+    assert sorted(c['id'] for c in err.details['candidates']) == sorted(o['id'] for o in doc['objects'])
+    assert all(c['matched_rule'] == 'anyone else' for c in err.details['candidates'])
 
 
 def test_max_count_errors_list_objects():
@@ -167,7 +182,9 @@ def test_last_matches_reset_on_early_stop():
 
 def test_no_match_candidates_explain_failures():
     validator, doc = case('R1_first_match_wins', 'reject_two_orgs.json')
+    doc = _two_individuals(doc)
     err = only(validator.validate_stix_document(doc), 'no_match')
+    assert err.details['candidates']
     rule = next(r for r in validator.object_property_map['identity'] if r['name'] == err.rule_name)
     by_id = {o['id']: o for o in doc.get('objects', doc) if isinstance(o, dict)}
     rule_of = validator.last_matches['rule_of_object']

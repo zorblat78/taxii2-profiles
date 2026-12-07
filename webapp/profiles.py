@@ -18,16 +18,18 @@ from typing import Any, Dict, List, Optional, Union
 
 @dataclass
 class Profile:
-    name: str
+    """One profile file and the result of checking it at startup."""
+    name: str  # the file name without .json; the key the GUI and API use to pick the profile
     path: Path
-    template: Optional[Dict[str, Any]] = None
-    errors: List[str] = field(default_factory=list)
+    template: Optional[Dict[str, Any]] = None  # the parsed profile; None if it could not be loaded
+    errors: List[str] = field(default_factory=list)  # why the profile is not valid; empty if it is
     warnings: List[str] = field(default_factory=list)  # problems with question_order; the profile still works
-    label: str = ''
+    label: str = ''  # the name shown in the GUI (the profile's "name", else the file name)
     description: Optional[str] = None
 
     @property
     def valid(self) -> bool:
+        """The profile loaded and passed the validator's checks, so it can be chosen."""
         return self.template is not None and not self.errors
 
     @property
@@ -36,13 +38,21 @@ class Profile:
         return self.valid and bool(self.template.get('question_order'))
 
     def summary(self) -> Dict[str, Any]:
+        """What the GUI's profile list shows for this profile (sent by GET /api/profiles)."""
         return {'name': self.name, 'label': self.label or self.name, 'description': self.description,
                 'file': self.path.name, 'valid': self.valid, 'errors': self.errors,
                 'warnings': self.warnings, 'has_questions': self.has_questions}
 
 
 class ProfileLibrary:
+    """All the profiles in one folder, keyed by Profile.name."""
+
     def __init__(self, folder: Union[str, Path], validator_options: Optional[Dict[str, Any]] = None):
+        """Load every profile in folder (ValueError if the folder does not exist).
+
+        validator_options are the service settings (see service.build_validator) used to check
+        each profile, so profiles are checked exactly as they will be used.
+        """
         self.folder = Path(folder)
         self.validator_options = dict(validator_options or {})  # schema and extensions to check profiles with
         if not self.folder.is_dir():
@@ -51,6 +61,11 @@ class ProfileLibrary:
         self.reload()
 
     def reload(self) -> None:
+        """(Re)read and check every *.json file in the folder, replacing the current list.
+
+        A file that is not JSON or that the validator rejects is kept, with its errors, so the
+        GUI can show why it cannot be used. Problems in question_order become warnings.
+        """
         from .builder import question_order_problems
         from .service import build_validator, InputError, DEFAULT_EXTENSION_DIR  # avoid an import cycle
 
@@ -83,7 +98,10 @@ class ProfileLibrary:
         self.profiles = profiles
 
     def list(self) -> List[Dict[str, Any]]:
+        """Summaries of all profiles, valid or not, sorted by file name."""
         return [p.summary() for p in self.profiles.values()]
 
     def get(self, name: Any) -> Optional[Profile]:
+        """The profile with this name (file name without .json), or None. Accepts any value so
+        request data can be passed in unchecked."""
         return self.profiles.get(name) if isinstance(name, str) else None

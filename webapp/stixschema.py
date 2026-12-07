@@ -31,18 +31,23 @@ from typing import Any, Dict, List, Optional, Tuple
 import stix2validator
 from stix2validator.v21 import enums as _enums
 
+# The STIX 2.1 JSON schemas that ship inside the stix2-validator package.
 BUNDLED = Path(stix2validator.__file__).resolve().parent / 'schemas-2.1' / 'schemas'
+# Properties the builder always sets itself, so they are never asked.
 GENERATED = ('type', 'id', 'spec_version', 'created', 'modified')
+# An open vocabulary name in a description, such as "identity-class-ov".
 _OV = re.compile(r'\b([a-z0-9]+(?:-[a-z0-9]+)*-ov)\b', re.I)
 
 
 @lru_cache(maxsize=None)
 def _load(path: str) -> Dict[str, Any]:
+    """A JSON schema file, read once per process (cached by path)."""
     with open(path, 'r', encoding='utf-8') as fh:
         return json.load(fh)
 
 
 def core_schema(obj_type: str) -> Optional[Dict[str, Any]]:
+    """The bundled STIX 2.1 schema of a core SDO, SRO or SCO type; None for other types."""
     for folder in ('sdos', 'sros', 'observables'):
         path = BUNDLED / folder / f'{obj_type}.json'
         if path.is_file():
@@ -51,10 +56,14 @@ def core_schema(obj_type: str) -> Optional[Dict[str, Any]]:
 
 
 def is_sco(obj_type: str) -> bool:
+    """True for a STIX Cyber-observable type (one of the bundled observable schemas). SCOs have
+    deterministic ids and no created_by_ref."""
     return (BUNDLED / 'observables' / f'{obj_type}.json').is_file()
 
 
 def extension_schema(extension_dir: Optional[str], extension_id: str) -> Optional[Dict[str, Any]]:
+    """The schema file named <extension_id>.json anywhere under extension_dir (the first one
+    found), or None."""
     if not extension_dir:
         return None
     for path in Path(extension_dir).rglob(f'{extension_id}.json'):
@@ -104,6 +113,7 @@ def _resolve_local(node: Any, root: Dict[str, Any]) -> Any:
 
 
 def _refs_in(node: Any) -> List[str]:
+    """Every $ref of a schema node and of its allOf/anyOf/oneOf parts (not nested properties)."""
     out: List[str] = []
     if isinstance(node, dict):
         if isinstance(node.get('$ref'), str):
@@ -141,7 +151,13 @@ def _open_vocab_ref(node: Any) -> bool:
 
 
 def field_for(name: str, node: Any, root: Dict[str, Any], path: str) -> Dict[str, Any]:
-    """Describe one property schema as a field."""
+    """Describe one property schema as a field.
+
+    name: the property name; node: its schema; root: the schema file it is in (for local $refs);
+    path: the dotted path the field is filed under. The kind is decided in this order:
+    references, timestamps, constants and enums, booleans, numbers, lists of strings, other
+    objects or arrays (kind 'json', never asked), and plain text.
+    """
     raw = node
     open_vocab = _open_vocab_ref(node) or _open_vocab_ref((node or {}).get('items') if isinstance(node, dict) else None)
     node = _resolve_local(node, root) if isinstance(node, dict) else {}
@@ -193,6 +209,7 @@ def field_for(name: str, node: Any, root: Dict[str, Any], path: str) -> Dict[str
 
 
 def _simple(fields: List[Dict[str, Any]]) -> bool:
+    """True if every field can be asked as a plain value (none is raw JSON)."""
     return all(f['kind'] != 'json' for f in fields)
 
 
@@ -207,6 +224,7 @@ def _required_in(node: Dict[str, Any], root: Dict[str, Any], base: str, skip: Tu
     fields: List[Dict[str, Any]] = []
 
     def gather(n: Any) -> None:
+        """Collect properties and required names from n and its allOf parts into props/required."""
         n = _resolve_local(n, root)
         if not isinstance(n, dict):
             return
@@ -271,6 +289,8 @@ def extension_fields(extension_dir: Optional[str], extension_id: str,
 
 
 def _extension_node(schema: Dict[str, Any], name: str) -> Dict[str, Any]:
+    """The schema of extensions.<name> inside an object schema (looking in its allOf parts);
+    {} if it declares none."""
     for part in [schema] + list(schema.get('allOf', []) or []):
         part = _resolve_local(part, schema)
         ext = ((part.get('properties') or {}).get('extensions') or {}) if isinstance(part, dict) else {}

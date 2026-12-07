@@ -14,6 +14,13 @@ Every error gets a guidance block:
 
 Fixes are only suggestions: the GUI previews each one, re-validates the result and lets the user
 accept or discard it.
+
+How it fits together: build_guidance() (at the bottom) is the entry point that service.py calls
+after a failed check. It makes one Context for the run and hands each error to the builder in
+BUILDERS registered for that error's error_type. Each builder reads the error's details (filled
+in by validator/STIXTemplateValidator.py), looks up the rule it names, and returns a block made
+with _block(). Explanations of individual failed checks, and the fixes for them, come from
+explain.py; the rule lookups come from introspect.py.
 """
 
 from __future__ import annotations
@@ -26,6 +33,8 @@ from . import explain, introspect
 from .documents import get_objects, index_by_id, ref_type, get_path, describe
 from .fixes import stix_now
 
+# Most alternatives (options, or fixes that each pick a different object) offered for one error,
+# so a large submission does not produce an unreadably long list.
 MAX_OPTIONS = 8
 
 
@@ -33,6 +42,13 @@ class Context:
     """Everything the guidance builders share for one validation run."""
 
     def __init__(self, validator, document: Any, errors: List[Any]):
+        """Index the submission and read back what the validator recorded while checking it.
+
+        validator: the STIXTemplateValidator that just ran validate_stix_document(document).
+        document:  the submission (a bundle or a list of objects).
+        errors:    the ProfileValidationErrors that run returned, in order; errors refer to
+                   each other by position in this list (details.related_errors).
+        """
         self.v = validator
         self.document = document
         self.objects = get_objects(document)
@@ -47,10 +63,19 @@ class Context:
                 if 0 <= i < len(self.errors) and self.errors[i].error_type == error_type]
 
     def label(self, stix_id: str) -> str:
+        """A readable name for an object in the submission (e.g. 'identity “ACME”'), or the bare
+        id when the object is not in the submission."""
         obj = self.by_id.get(stix_id)
         return describe(obj) if obj else stix_id
 
     def ids_for_rule_ids(self, rule_ids: Optional[List[str]]) -> Optional[List[str]]:
+        """The STIX ids of the submission's objects that matched any of the given rule ids
+        (the 'ids' a profile rule declares, which relationship and embedded rules point at),
+        without duplicates and in match order.
+
+        Returns None when rule_ids is None, meaning the profile rule did not restrict that
+        side, so callers can tell "anything allowed" apart from "nothing matched" ([]).
+        """
         if rule_ids is None:
             return None
         out: List[str] = []
@@ -62,10 +87,15 @@ class Context:
 
 
 def _remove_fix(ctx: Context, stix_id: str, verb: str = "Remove") -> Dict[str, Any]:
+    """A fix that deletes one object. fixes.py's remove_object also strips references to it
+    from other objects and drops relationships that point at it; the GUI preview shows those."""
     return {'label': f"{verb} {ctx.label(stix_id)}", 'operations': [{'op': 'remove_object', 'id': stix_id}]}
 
 
 def _new_relationship(source: str, rel_type: str, target: str, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """A new, valid STIX 2.1 relationship object from source to target, with a fresh id and
+    the current time. extra holds additional properties (e.g. ones a relationship rule
+    requires) and overrides the defaults."""
     now = stix_now()
     rel = {
         'type': 'relationship', 'spec_version': '2.1', 'id': f"relationship--{uuid.uuid4()}",
@@ -82,6 +112,7 @@ def article(word: str) -> str:
 
 
 def _plural(n: int, word: str) -> str:
+    """'1 word' or 'n words' (adds an s; good enough for the words used here)."""
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
@@ -90,6 +121,12 @@ def _plural(n: int, word: str) -> str:
 # ----------------------------------------------------------------------------------------------
 
 def _missing_type(ctx: Context, e) -> Dict[str, Any]:
+    """missing_type: the submission has fewer objects of a type than the profile's min_count.
+
+    No fix is offered (a whole new object cannot be made up); instead each of the type's rules
+    is listed with how many objects it needs, how many it has, and what a matching object
+    looks like, so the user knows what to add.
+    """
     required, found = e.details.get('required', 1), e.details.get('found', 0)
     short = required - found
     g = _block(f"The submission needs at least {_plural(required, e.obj_type + ' object')}, "
@@ -98,7 +135,7 @@ def _missing_type(ctx: Context, e) -> Dict[str, Any]:
         wants = explain.describe_id_rule(rule)
         n = rule.get('min_count', 1)
         have = len(ctx.matches.ids_by_rule_name.get(e.obj_type, {}).get(rule.get('name'), []))
-        if n == 0 and not wants:
+        if n == 0 and not wants:  # an optional catch-all rule says nothing useful here
             continue
         text = f"Rule “{rule.get('name')}” needs {n} (has {have})"
         text += (": " + article(e.obj_type) + " where " + "; ".join(wants)) if wants else ": any " + e.obj_type
@@ -107,6 +144,14 @@ def _missing_type(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _forbidden_type(ctx: Context, e) -> Dict[str, Any]:
+    """forbidden_type: an object type that is not allowed, or too many objects.
+
+    The validator uses rule_name to say which limit was broken:
+      'allow_additional' - one object (e.stix_id) of a type the profile does not list;
+      'max_count'        - more objects of the type than the type's max_count;
+      any other name     - more objects matched that id rule than the rule's max_count.
+    The fixes offer to remove objects; the user picks which.
+    """
     if e.rule_name == 'allow_additional' and e.stix_id:
         allowed = ', '.join(sorted(ctx.v.object_limits)) or 'none'
         g = _block(f"{ctx.label(e.stix_id)} is a {e.obj_type}, a type this profile does not allow.",
@@ -132,7 +177,23 @@ def _forbidden_type(ctx: Context, e) -> Dict[str, Any]:
 
 def _rule_candidates(ctx: Context, e, rule: Dict[str, Any]) -> List[Dict[str, Any]]:
     """An option per no_match candidate (details.candidates) that could be changed to match the rule.
-    Each candidate already says which rule claimed it and which of this rule's checks it fails."""
+    Each candidate already says which rule claimed it and which of this rule's checks it fails.
+
+    Candidates are only the objects no earlier rule claimed: rules are meant to be ordered most
+    specific first, so an object an earlier rule claimed belongs there and is not offered.
+    candidate['matched_rule'] is the name of the later rule that claims the object (None if no
+    rule does). The validator can only fill it in after every rule of the type has
+    claimed its objects (see "matched_rule is known only once every rule has claimed its
+    objects" in validator/STIXTemplateValidator.py); this function is the reason it exists.
+    It is used here twice: to warn that changing an object may leave its current rule short,
+    and to rank the options, best first:
+      0 - objects also reported as unmatched_object (the type is id_required and no rule
+          claimed them), since fixing one clears both errors;
+      1 - other objects no rule claimed;
+      2 - objects a later rule already counts;
+    and within each group, the objects with the fewest failed checks first.
+    At most MAX_OPTIONS options are returned.
+    """
     options = []
     rule_name = rule.get('name')
     unmatched_ids = {u.stix_id for u in ctx.related(e, 'unmatched_object')}
@@ -145,26 +206,30 @@ def _rule_candidates(ctx: Context, e, rule: Dict[str, Any]) -> List[Dict[str, An
         problems = explain.explain_failures(ctx.v, obj, rule, cand, ctx.objects)
         lines = []
         if owner:
-            lines.append(f"It already matches the earlier rule “{owner}”, and an object counts for the first rule it matches only. "
-                         f"Changing it may leave “{owner}” short instead; adding a new object is usually better.")
+            lines.append(f"It now counts for the later rule “{owner}”. Changing it to match this rule moves it here, "
+                         f"which may leave “{owner}” short instead; adding a new object is usually better.")
         elif sid in unmatched_ids:
             lines.append("It matches no rule right now (that is also reported as an unmatched object), so fixing it here clears both errors.")
-        if not problems and owner:
-            lines.append("It already meets this rule's conditions.")
         lines.extend(p['text'][0].upper() + p['text'][1:] for p in problems)
         fixes = [f for p in problems for f in p['fixes']]
         combined = explain.combined_fix(sid, rule_name, problems)
-        if combined:
+        if combined:  # "fix everything at once" goes before the one-problem fixes
             fixes.insert(0, combined)
         options.append({'title': ctx.label(sid), 'id': sid, 'lines': lines, 'fixes': fixes,
                         '_rank': (0 if sid in unmatched_ids else 1 if not owner else 2, len(problems))})
     options.sort(key=lambda o: o['_rank'])
     for o in options:
-        o.pop('_rank')
+        o.pop('_rank')  # only used for sorting; not part of the block sent to the GUI
     return options[:MAX_OPTIONS]
 
 
 def _no_match(ctx: Context, e) -> Dict[str, Any]:
+    """no_match: an id rule matched fewer objects than its min_count.
+
+    Says what a matching object looks like and offers, as options, the closest existing objects
+    of the type that could be changed to match (see _rule_candidates). When every candidate is
+    already counted by a later rule, or there is none, it says that adding a new object is the simpler fix.
+    """
     rule = ctx.rules.id_rules.get((e.obj_type, e.rule_name)) or {}
     required, found = e.details.get('required', 1), e.details.get('found', 0)
     wants = explain.describe_id_rule(rule)
@@ -173,19 +238,28 @@ def _no_match(ctx: Context, e) -> Dict[str, Any]:
     if wants:
         g['lines'].append(f"{article(e.obj_type).capitalize()} matches when " + "; ".join(wants) + ".")
     options = _rule_candidates(ctx, e, rule)
+    # every candidate shown is owned by a later rule: changing one would just move the shortage
     if options and all(c.get('matched_rule') for c in e.details.get('candidates', []) if c.get('id') in {o['id'] for o in options}):
-        g['lines'].append(f"Every {e.obj_type} in the submission is already counted by an earlier rule, "
+        g['lines'].append(f"Every {e.obj_type} that could be changed is already counted by a later rule, "
                           f"so the simplest fix is to add another {e.obj_type} for this rule.")
     if options:
         g['lines'].append(f"These {e.obj_type} objects are the closest; each could be changed to match:")
         g['options'] = options
         g['objects'] = [o['id'] for o in options]
     else:
-        g['lines'].append(f"There is no other {e.obj_type} in the submission to change, so add a new one that meets the rule.")
+        g['lines'].append(f"No other {e.obj_type} in the submission is free to change (any others already match an earlier rule), "
+                          f"so add a new one that meets the rule.")
     return g
 
 
 def _unmatched_object(ctx: Context, e) -> Dict[str, Any]:
+    """unmatched_object: an object matched none of its type's rules, and the type is id_required.
+
+    Offers one option per rule of the type (details.closest_rules, closest first), each with the
+    changes that would make the object match it. Rules that are also short of objects (a related
+    no_match error) come first, because matching one of them fixes two errors. Removing the
+    object is always offered as well.
+    """
     obj = ctx.by_id.get(e.stix_id, {})
     g = _block(f"{ctx.label(e.stix_id)} matches none of the profile's rules for {e.obj_type}, "
                f"and every {e.obj_type} must match one (id_required).", objects=[e.stix_id])
@@ -218,6 +292,18 @@ def _unmatched_object(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
+    """forbidden_relationship: a relationship the profile does not allow. details.reason says why:
+      'source_max' / 'target_max'               - an object is the source (or target) of more
+                                                   relationships of a rule than it allows; offers
+                                                   to remove some of them;
+      'source_additional' / 'target_additional' - the relationship fits a rule except that its
+                                                   target (or source) is not one the rule allows;
+                                                   offers to re-point it at an allowed object;
+      'unmatched'                                - it fits no relationship rule and extra
+                                                   relationships are not allowed; lists the
+                                                   allowed shapes.
+    Removing the relationship is offered in the last two cases.
+    """
     reason = e.details.get('reason')
     rule = ctx.rules.relationship_rules.get(e.rule_name) or {}
 
@@ -256,6 +342,16 @@ def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
+    """missing_relationship: an object (e.stix_id) lacks relationships a relationship rule requires.
+
+    details.side says whether the object should be the source or the target. With full coverage
+    the validator lists the exact partners it must be related to (details.missing); otherwise
+    any one relationship to an allowed partner will do. Fixes add new relationships, prefilled
+    with the enum properties the rule requires. Separately, existing relationships from/to the
+    object that almost match the rule are offered as options with the changes they need, and a
+    relationship that already matches but was claimed by an earlier rule is reported as a
+    conflict in the profile itself.
+    """
     rule = ctx.rules.relationship_rules.get(e.rule_name) or {}
     side, coverage = e.details.get('side'), e.details.get('coverage')
     missing = e.details.get('missing') or []
@@ -264,6 +360,8 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
     related_line = None
     other_rule_ids = rule.get('target_ids' if side == 'source' else 'source_ids')
 
+    # Properties the rule requires on its relationships: an enum can be prefilled with its first
+    # allowed value; anything else is only described, for the user to fill in.
     extra: Dict[str, Any] = {}
     unfillable = []
     for key, prule in rule.get('property_rules', {}).items():
@@ -273,6 +371,8 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
             unfillable.append(explain.describe_property_rule(key, prule))
 
     def make(partner: str) -> Dict[str, Any]:
+        """An add_object operation for a relationship between the object and partner, with
+        the object on the side the rule wants."""
         src, tgt = (e.stix_id, partner) if side == 'source' else (partner, e.stix_id)
         return {'op': 'add_object', 'object': _new_relationship(src, shown_type, tgt, extra)}
 
@@ -290,6 +390,8 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
     else:
         g = _block(f"{ctx.label(e.stix_id)} needs at least one “{shown_type}” relationship as the {side} "
                    f"for rule “{e.rule_name}”, and has none.", objects=[e.stix_id])
+        # possible partners: objects that matched the rule's other side, or, if that side is
+        # unrestricted, every non-relationship object in the submission (but not the object itself)
         partners = [p for p in (ctx.ids_for_rule_ids(other_rule_ids) or
                                 [o['id'] for o in ctx.objects if o.get('type') != 'relationship' and o.get('id')])
                     if p != e.stix_id]
@@ -314,8 +416,11 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
             continue
         if rel.get('id') in ctx.matches.relationships_by_rule.get(e.rule_name, []):
             continue
+        # which (earlier) rule, if any, already counts this relationship
         owner = next((name for name, ids in ctx.matches.relationships_by_rule.items() if rel.get('id') in ids), None)
         if owner and introspect.relationship_matches_rule(ctx.v, rel, rule):
+            # It would satisfy this rule, but the earlier rule keeps it. Adding relationships
+            # cannot help, so the "add relationship" fixes are withdrawn.
             g['lines'].append(f"The existing {ctx.label(rel['id'])} already meets this rule, but the earlier rule "
                               f"\u201c{owner}\u201d counts it first and does not pass relationships on to later rules "
                               f"(allow_passthrough is false). A new relationship of the same kind would be taken by "
@@ -324,6 +429,7 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
             g['objects'].append(rel['id'])
             g['fixes'] = [f for f in g['fixes'] if not all(op['op'] == 'add_object' for op in f['operations'])]
             continue
+        # otherwise: list what this relationship gets wrong, as an alternative to adding a new one
         problems = []
         if rel_type and rel.get('relationship_type') != rel_type:
             problems.append({'text': f"its relationship_type is “{rel.get('relationship_type')}”, not “{rel_type}”.",
@@ -348,6 +454,13 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _unresolved_reference(ctx: Context, e) -> Dict[str, Any]:
+    """unresolved_reference: an object refers (at e.path) to an id that is not in the submission
+    (nor in the object store, when lookups are on).
+
+    Offers to remove the reference. When the reference is source_ref, target_ref or
+    sighting_of_ref, the referring object cannot exist without it, so the fix removes that
+    whole object instead.
+    """
     ref = e.details.get('unresolved_ref')
     g = _block(f"{ctx.label(e.stix_id)} references {ref} (in {e.path}), which is not in the submission.",
                objects=[e.stix_id])
@@ -358,6 +471,7 @@ def _unresolved_reference(ctx: Context, e) -> Dict[str, Any]:
     holder = ctx.by_id.get(e.stix_id, {})
     if leaf in ('source_ref', 'target_ref', 'sighting_of_ref'):
         g['fixes'].append(_remove_fix(ctx, e.stix_id, "Remove the referring object,"))
+    # only offer remove_ref when the path really holds this ref (or a list that may contain it)
     elif e.path and (get_path(holder, e.path) == ref or isinstance(get_path(holder, e.path), list)):
         g['fixes'].append({'label': f"Remove the reference to {ref} from {e.path}",
                            'operations': [{'op': 'remove_ref', 'id': e.stix_id, 'path': e.path, 'value': ref}]})
@@ -365,6 +479,10 @@ def _unresolved_reference(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _object_limit_exceeded(ctx: Context, e) -> Dict[str, Any]:
+    """object_limit_exceeded: the check would analyze more objects than the service's
+    --max-objects allows. details.stage says when the limit was hit: 'resolution' means while
+    looking up referenced objects from the object store; otherwise the submission itself is
+    too large. Only advice is given; there are no automatic fixes."""
     limit = e.details.get('max_objects')
     if e.details.get('stage') == 'resolution':
         requested = e.details.get('requested', 0)
@@ -383,10 +501,21 @@ def _object_limit_exceeded(ctx: Context, e) -> Dict[str, Any]:
     return g
 
 
+# Matches stix2-validator's message for a value outside an enumeration, e.g.
+#   "identity_class: robot is not one of ['individual', 'group', ...]"
+# so _invalid_stix can offer one fix per allowed value.
 _ENUM_REASON = re.compile(r"^(?P<path>[A-Za-z0-9_.\-]+): (?P<val>.+) is not one of \[(?P<opts>.*)\]$")
 
 
 def _invalid_stix(ctx: Context, e) -> Dict[str, Any]:
+    """invalid_stix: an object fails the STIX 2.1 specification check (details.reason is the
+    stix2-validator message).
+
+    For an object in the submission it offers to remove it, marks it 'editable' so the GUI lets
+    the user edit its JSON by hand, and, when the message is about an enum value, offers one fix
+    per allowed value. For an object looked up from the store (stage 'resolution') it can only
+    advise including a corrected copy.
+    """
     reason = e.details.get('reason', '')
     stage = e.details.get('stage')
     if stage == 'resolution':
@@ -409,6 +538,9 @@ def _invalid_stix(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _embedded_targets(ctx: Context, rule: Dict[str, Any]) -> List[str]:
+    """The STIX ids an embedded-reference rule may point at: objects that matched one of the
+    rule's target_ids, without duplicates. Unlike Context.ids_for_rule_ids, a rule with no
+    target_ids gives []."""
     out: List[str] = []
     for tid in rule.get('target_ids', []):
         for sid in ctx.matches.ids_by_rule_id.get(tid, []):
@@ -418,6 +550,19 @@ def _embedded_targets(ctx: Context, rule: Dict[str, Any]) -> List[str]:
 
 
 def _missing_embedded(ctx: Context, e) -> Dict[str, Any]:
+    """missing_embedded: an embedded-reference rule (e.g. a report's object_refs, or a property
+    such as created_by_ref) is not met. There are four cases, handled in order:
+
+      1. A 'single' rule (one reference) whose object is still missing targets: it would have
+         to point at several, which is impossible; suggests removing extra targets or changing
+         the profile.
+      2. An object (e.stix_id) is missing some required references (e.missing_values);
+         offers to add them.
+      3. An object has no value at e.path at all; offers to set it to the allowed targets.
+      4. No e.stix_id ('covered' coverage): some targets are referenced by no source object;
+         offers to add them to a source (list rules) or point an empty source at them
+         (single rules), or to remove the unreferenced targets.
+    """
     rule = ctx.rules.embedded_rules.get(e.rule_name) or {}
     is_list = rule.get('rule_type', 'list') == 'list'
     path = e.path
@@ -494,6 +639,13 @@ def _missing_embedded(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _forbidden_embedded(ctx: Context, e) -> Dict[str, Any]:
+    """forbidden_embedded: an embedded reference points where the rule does not allow.
+
+    With e.additional_values, the object references objects the rule does not allow: for a
+    'single' rule it offers to re-point the reference at an allowed target, for a list rule to
+    remove the disallowed entries. Otherwise the value at e.path has the wrong shape (e.g. a
+    list where one reference is expected) and it offers to replace it with the allowed targets.
+    """
     rule = ctx.rules.embedded_rules.get(e.rule_name) or {}
     targets = _embedded_targets(ctx, rule)
     if e.additional_values:
@@ -528,9 +680,12 @@ def _forbidden_embedded(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _block(headline: str, objects: Optional[List[str]] = None) -> Dict[str, Any]:
+    """An empty guidance block (see the module docstring) that the builders then fill in."""
     return {'headline': headline, 'lines': [], 'objects': list(objects or []), 'fixes': [], 'options': []}
 
 
+# error_type (as set by the validator) -> the function that writes guidance for it.
+# Error types not listed here get a block holding only the validator's own message.
 BUILDERS = {
     'missing_type': _missing_type,
     'forbidden_type': _forbidden_type,
@@ -558,6 +713,7 @@ def build_guidance(validator, document: Any, errors: List[Any]) -> List[Dict[str
         except Exception as exc:  # guidance must never hide the error itself
             g = _block(e.message)
             g['lines'].append(f"(No guidance could be worked out for this error: {exc})")
+        # drop empty and repeated ids, keeping the first occurrence of each
         g['objects'] = [o for i, o in enumerate(g['objects']) if o and o not in g['objects'][:i]]
         out.append(g)
     return out
