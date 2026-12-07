@@ -38,8 +38,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import stixschema
-from .documents import describe, get_objects, get_path
+from . import introspect, stixschema
+from .documents import describe, get_objects, get_path, is_single_ref_path
 
 # Types whose object_refs may list any other object; the linker offers every object for them.
 CONTAINER_TYPES = {'report', 'grouping', 'note', 'opinion'}
@@ -254,6 +254,18 @@ def _timestamp(value: Any) -> str:
     return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
 
 
+def _refs_at(obj: Dict[str, Any], paths: List[str]) -> List[str]:
+    """Every reference obj holds at any of paths: a single reference or the strings of a list."""
+    out: List[str] = []
+    for p in paths:
+        v = get_path(obj, p)
+        if isinstance(v, str):
+            out.append(v)
+        elif isinstance(v, list):
+            out.extend(x for x in v if isinstance(x, str))
+    return out
+
+
 def _empty(value: Any) -> bool:
     """No answer: None, an empty string, list or dict. (0 and False are answers.)"""
     return value is None or value == '' or value == [] or value == {}
@@ -456,7 +468,7 @@ def _required_ref(validator, prop: str) -> Tuple[bool, List[str]]:
     targets: List[str] = []
     required = False
     for rule in validator.embedded_references:
-        if rule.get('property_path') == prop and not rule.get('optional', False):
+        if prop in (rule.get('property_paths') or []) and not rule.get('optional', False):
             required = True
             targets.extend(rule.get('target_ids') or [])
     for rules in validator.object_property_map.values():
@@ -1053,18 +1065,24 @@ class Linker:
         """Fill the reference properties that embedded reference rules require (other than
         created_by_ref and object_marking_refs, set by _attribute).
 
-        single rules: point each source that has no value at a target, preferring targets no
-        other source uses. List rules with 'full' coverage (or required 'partial'): list every
-        target. 'covered': make sure each target is listed by some source, asking which one.
+        A rule may name several property_paths; references at any of them count, and new ones
+        are written to the first path that holds a list (or the first path, when all hold one
+        reference). Single-reference rules: point each source that has no value at a target,
+        preferring targets no other source uses. List rules with 'full' coverage (or required
+        'partial'): list every target. 'covered': make sure each target is listed by some
+        source, asking which one.
         """
         m = self.matches()
         by_rule_id = m['ids_by_rule_id']
         index = self.index()
         for rule in self.v.embedded_references:
-            name = rule.get('name', f"{rule['id']} {rule['property_path']}")
-            path, coverage, single = rule['property_path'], rule['coverage'], rule['rule_type'] == 'single'
-            if path in ('created_by_ref', 'object_marking_refs'):
+            name = introspect.embedded_rule_name(rule)
+            paths = list(rule['property_paths'])
+            if any(p in ('created_by_ref', 'object_marking_refs') for p in paths):
                 continue
+            # write new references to the first list path, or the first path when all are single
+            path = next((p for p in paths if not is_single_ref_path(p)), paths[0])
+            coverage, single = rule['coverage'], is_single_ref_path(path)
             optional = rule.get('optional', False)
             sources = [index[i] for i in by_rule_id.get(rule['id'], []) if i in index]
             targets: List[str] = []
@@ -1074,12 +1092,12 @@ class Linker:
                         targets.append(i)
             if not sources:
                 continue
-            if optional and coverage != 'covered' and all(_empty(get_path(o, path)) for o in sources):
+            if optional and coverage != 'covered' and all(_empty(get_path(o, p)) for o in sources for p in paths):
                 continue  # an optional property that nobody set: leave it out
             if single:
-                used = {get_path(o, path) for o in sources}
+                used = {r for o in sources for r in _refs_at(o, paths)}
                 for o in sources:
-                    if not _empty(get_path(o, path)):
+                    if _refs_at(o, paths):
                         continue
                     options = [t for t in targets if t != o['id']]
                     free = [t for t in options if t not in used]
@@ -1097,12 +1115,13 @@ class Linker:
                 for o in sources:
                     current = get_path(o, path)
                     current = list(current) if isinstance(current, list) else []
-                    add = [t for t in targets if t not in current and t != o['id']]
-                    if add or _empty(current):
+                    held = set(_refs_at(o, paths))
+                    add = [t for t in targets if t not in held and t != o['id']]
+                    if add or _empty(current) and not held:
                         _set_path(o, path, current + add)
                 continue
-            # covered: every target listed by at least one source
-            listed = {t for o in sources for t in (get_path(o, path) or []) if isinstance(get_path(o, path), list)}
+            # covered: every target listed by at least one source, at any of the paths
+            listed = {t for o in sources for t in _refs_at(o, paths)}
             for t in targets:
                 if t in listed:
                     continue

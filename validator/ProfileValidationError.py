@@ -160,9 +160,14 @@ class ProfileValidationError:
 
         if self.error_type == 'missing_embedded':
             subject = f"STIX object '{self.stix_id}' ({self.obj_type})" if self.stix_id else f"Objects of type '{self.obj_type}'"
+            # a rule with several property_paths lists them all in details['paths']
+            paths = self.details.get('paths') or []
+            where = ("any of " + ", ".join(f"'{p}'" for p in paths)) if len(paths) > 1 else f"'{self.path}'"
             if self.missing_values:
                 verb = 'does' if self.stix_id else 'do'
-                return f"{subject} {verb} not reference required value(s) at '{self.path}' for rule '{self.rule_name}': {', '.join(self.missing_values)}"
+                return f"{subject} {verb} not reference required value(s) at {where} for rule '{self.rule_name}': {', '.join(self.missing_values)}"
+            if len(paths) > 1:
+                return f"{subject} has none of the embedded fields {', '.join(repr(p) for p in paths)} for rule '{self.rule_name}'."
             return f"{subject} is missing embedded field '{self.path}' for rule '{self.rule_name}'."
 
         if self.error_type == 'forbidden_embedded':

@@ -116,7 +116,7 @@
                                     },
                                     "property_rules": {
                                         "type": "object",
-                                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies. A key with dots is a path through nested objects, like embedded_references property_path, for example \"extensions.confidentiality-ext.information_type\".",
+                                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies. A key with dots is a path through nested objects, like an embedded_references property_paths entry, for example \"extensions.confidentiality-ext.information_type\".",
                                         "patternProperties": {
                                             ".+": {
                                                 "oneOf": [
@@ -256,7 +256,7 @@
                     },
                     "property_rules": {
                         "type": "object",
-                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies. A key with dots is a path through nested objects, like embedded_references property_path, for example \"extensions.confidentiality-ext.information_type\".",
+                        "description": "A dictionary of property rules that must be satisfied for an object to match this rule. The keys are the names of the properties and the values are rule that applies. A key with dots is a path through nested objects, like an embedded_references property_paths entry, for example \"extensions.confidentiality-ext.information_type\".",
                         "patternProperties": {
                             ".+": {
                                 "oneOf": [
@@ -311,16 +311,13 @@
                         "default": false,
                         "description": "Indicates whether references that do not match the rule are allowed. When false every reference must match values."
                     },
-                    "property_path": {
-                        "type": "string",
-                        "description": "The path to the embedded reference."
-                    },
-                    "rule_type": {
-                        "type": "string",
-                        "enum": [
-                            "single",
-                            "list"
-                        ]
+                    "property_paths": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "A list of the property paths that are used to check IDs for matching.  In general this will be of length 1 but to cover cases where full coverage is only present based on two unique properties more can be used.",
+                        "minItems": 1
                     },
                     "target_ids": {
                         "type": "array",
@@ -338,8 +335,7 @@
                 "required": [
                     "id",
                     "coverage",
-                    "property_path",
-                    "rule_type",
+                    "property_paths",
                     "target_ids"
                 ],
                 "additionalProperties": false

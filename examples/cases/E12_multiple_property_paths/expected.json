@@ -1,0 +1,47 @@
+{
+  "description": "property_paths: a rule may read several properties. Coverage is checked against the union of the references at every path, so a file counts once it is a malware analysis's sample_ref or one of its analysis_sco_refs, or both (recursive analysis).",
+  "profile": "profile.json",
+  "runs": [
+    {
+      "document": "accept_recursive.json",
+      "result": "accept"
+    },
+    {
+      "document": "accept_single_analysis.json",
+      "result": "accept"
+    },
+    {
+      "document": "reject_unreferenced_file.json",
+      "result": "reject",
+      "exact_error_count": 1,
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "path": "sample_ref, analysis_sco_refs",
+          "missing_values": [
+            "file--3c7fc8f9-76d2-58c9-861e-f48a6f965ce6"
+          ],
+          "details": {
+            "paths": [
+              "sample_ref",
+              "analysis_sco_refs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "document": "reject_sample_missing.json",
+      "result": "reject",
+      "exact_error_count": 1,
+      "errors": [
+        {
+          "error_type": "missing_embedded",
+          "missing_values": [
+            "file--e8e55f53-bbb6-5eaf-8127-134db64602c8"
+          ]
+        }
+      ]
+    }
+  ]
+}

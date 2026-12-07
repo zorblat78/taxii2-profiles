@@ -358,8 +358,9 @@
       "id": "incident-1",
       "coverage": "full",
       "optional": true,
-      "property_path": "impact_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "impact_refs"
+      ],
       "target_ids": [
         "impact-confidentiality-pii",
         "impact-confidentiality-other",
@@ -375,8 +376,9 @@
       "id": "incident-1",
       "coverage": "full",
       "optional": false,
-      "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs"
+      ],
       "target_ids": [
         "impact-confidentiality-pii",
         "impact-confidentiality-other",
@@ -393,8 +395,9 @@
       "id": "incident-1",
       "coverage": "covered",
       "optional": true,
-      "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.event_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.event_refs"
+      ],
       "target_ids": [
         "events"
       ]
@@ -404,8 +407,9 @@
       "id": "incident-1",
       "coverage": "covered",
       "optional": true,
-      "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.task_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.task_refs"
+      ],
       "target_ids": [
         "tasks"
       ]
@@ -415,8 +419,9 @@
       "id": "report-1",
       "coverage": "full",
       "optional": false,
-      "property_path": "object_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "object_refs"
+      ],
       "target_ids": [
         "report-contents"
       ]
@@ -426,8 +431,9 @@
       "id": "events",
       "coverage": "covered",
       "optional": true,
-      "property_path": "sighting_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "sighting_refs"
+      ],
       "target_ids": [
         "sightings"
       ]

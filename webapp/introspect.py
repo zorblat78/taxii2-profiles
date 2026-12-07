@@ -73,7 +73,7 @@ class RuleIndex:
 def rule_index(validator) -> RuleIndex:
     """Index the validator's loaded profile rules by the names errors use. Rules without a name
     get the same fallback names the validator gives them ('<unnamed>', or for embedded rules
-    '<id> <property_path>'); if two rules share a name, the first one is kept."""
+    '<id> <property_paths>', see embedded_rule_name); if two rules share a name, the first one is kept."""
     index = RuleIndex()
     for obj_type, rules in validator.object_property_map.items():
         for rule in rules:
@@ -81,5 +81,12 @@ def rule_index(validator) -> RuleIndex:
     for rule in validator.relationship_rules:
         index.relationship_rules.setdefault(rule.get('name', '<unnamed>'), rule)
     for rule in validator.embedded_references:
-        index.embedded_rules.setdefault(rule.get('name', f"{rule['id']} {rule['property_path']}"), rule)
+        index.embedded_rules.setdefault(embedded_rule_name(rule), rule)
     return index
+
+
+def embedded_rule_name(rule: Dict[str, Any]) -> str:
+    """The name the validator gives an embedded reference rule in its errors: the rule's own name,
+    or '<id> <paths>' with its property_paths joined by ', ' (the same fallback as the validator's
+    embedded_rule_name)."""
+    return rule.get('name') or f"{rule['id']} {', '.join(rule.get('property_paths') or [])}"

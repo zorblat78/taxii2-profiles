@@ -284,3 +284,109 @@ def test_a_scale_name_must_be_defined_in_scale_mappings():
         with pytest.raises(ValidationError) as err:
             STIXTemplateValidator(load_json(SCHEMA_PATH), broken)
         assert text in str(err.value)
+
+# -- embedded references infer their shape -------------------------------------------------
+
+def test_embedded_rule_without_rule_type_is_a_valid_template():
+    profile = load_json(CASES_DIR / 'E1_list_covered' / 'profile.json')
+    assert all('rule_type' not in r for r in profile['embedded_references'])
+    STIXTemplateValidator(load_json(SCHEMA_PATH), profile, extension_dir=ROOT_DIR / 'extensions')
+
+
+def test_embedded_rule_with_rule_type_is_rejected_by_the_schema():
+    profile = load_json(CASES_DIR / 'E1_list_covered' / 'profile.json')
+    profile['embedded_references'][0]['rule_type'] = 'list'
+    try:
+        STIXTemplateValidator(load_json(SCHEMA_PATH), profile, extension_dir=ROOT_DIR / 'extensions')
+    except Exception as exc:  # the template fails schema validation
+        assert 'rule_type' in str(exc)
+    else:
+        raise AssertionError('rule_type should no longer be allowed on embedded_references')
+
+
+def _embedded_errors(name, document, path, value):
+    validator, doc = case(name, document, stix_validation=False)
+    for obj in doc['objects']:
+        if path in obj:
+            obj[path] = value(obj[path])
+    return validator.validate_stix_document(doc)
+
+
+def test_single_reference_value_is_read_as_one_reference():
+    # sighting_of_ref holds a string: the target is matched without any stated rule type
+    validator, doc = case('E6_single_forbidden', 'accept.json')
+    assert validator.validate_stix_document(doc) == []
+    errors = _embedded_errors('E6_single_forbidden', 'reject_wrong_target.json', 'sighting_of_ref', lambda v: v)
+    assert only(errors, 'forbidden_embedded').additional_values == ['identity--4f8f0058-c9b5-507b-b2ac-b77403feac98']
+
+
+def test_list_value_is_read_as_a_list_of_references():
+    validator, doc = case('E2_list_full', 'accept.json')
+    assert validator.validate_stix_document(doc) == []
+
+
+def test_either_shape_is_accepted_without_a_type_mismatch_error():
+    # The shape is inferred from the value, so a list on a *_ref path (or a string on a
+    # *_refs path) is matched by its ids rather than reported as the wrong type.
+    errors = _embedded_errors('E6_single_forbidden', 'accept.json', 'sighting_of_ref', lambda v: [v])
+    assert [e for e in errors if e.error_type in ('forbidden_embedded', 'missing_embedded')] == []
+    errors = _embedded_errors('E1_list_covered', 'accept.json', 'object_refs', lambda v: v[0])
+    assert [e for e in errors if e.error_type in ('forbidden_embedded', 'missing_embedded')] == []
+
+
+def test_a_value_that_cannot_hold_references_is_reported():
+    for bad in ({'id': 'x'}, 7, ['ok--ref', 7]):
+        errors = _embedded_errors('E6_single_forbidden', 'accept.json', 'sighting_of_ref', lambda v, b=bad: b)
+        e = only(errors, 'forbidden_embedded')
+        assert e.details['reason'] == 'embedded reference fields must be a string or list of strings'
+
+
+# -- embedded references with several property_paths ---------------------------------------
+
+def _malware_case(document, **changes):
+    profile = load_json(CASES_DIR / 'E12_multiple_property_paths' / 'profile.json')
+    profile['embedded_references'][0].update(changes)
+    validator = STIXTemplateValidator(load_json(SCHEMA_PATH), profile, extension_dir=ROOT_DIR / 'extensions')
+    return validator, load_json(CASES_DIR / 'E12_multiple_property_paths' / document)
+
+
+def test_property_paths_must_be_a_non_empty_list():
+    for bad in ([], 'sample_ref'):
+        try:
+            _malware_case('accept_recursive.json', property_paths=bad)
+        except Exception:
+            continue
+        raise AssertionError(f'property_paths {bad!r} should be rejected by the schema')
+
+
+def test_disallowed_values_name_the_path_that_holds_them():
+    # the C2 domain is in analysis_sco_refs but is not a file target
+    validator, doc = _malware_case('accept_recursive.json', allow_additional=False)
+    e = only(validator.validate_stix_document(doc), 'forbidden_embedded')
+    assert e.path == 'analysis_sco_refs'
+    assert e.additional_values == [o['id'] for o in doc['objects'] if o['type'] == 'domain-name']
+
+
+def test_full_coverage_counts_references_at_every_path():
+    # one analysis: dropper.exe as its sample and payload.dll as its result covers both files
+    validator, doc = _malware_case('accept_single_analysis.json', coverage='full')
+    assert validator.validate_stix_document(doc) == []
+    # with only one of the paths, the other file is missing
+    validator, doc = _malware_case('accept_single_analysis.json', coverage='full', property_paths=['sample_ref'])
+    e = only(validator.validate_stix_document(doc), 'missing_embedded')
+    assert e.path == 'sample_ref' and 'paths' not in e.details
+    assert e.missing_values == [o['id'] for o in doc['objects'] if o.get('name') == 'payload.dll']
+
+
+def test_an_object_is_missing_the_reference_only_when_every_path_is_empty():
+    validator, doc = _malware_case('accept_single_analysis.json', optional=False)
+    assert validator.validate_stix_document(doc) == []
+    analysis = next(o for o in doc['objects'] if o['type'] == 'malware-analysis')
+    del analysis['sample_ref']
+    del analysis['analysis_sco_refs']
+    analysis['result'] = 'malicious'
+    errors = [e for e in validator.validate_stix_document(doc) if e.stix_id == analysis['id']]
+    e = only(errors, 'missing_embedded')
+    assert e.path == 'sample_ref, analysis_sco_refs'
+    assert e.details['paths'] == ['sample_ref', 'analysis_sco_refs']
+    assert "none of the embedded fields" in e.message

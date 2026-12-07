@@ -140,18 +140,18 @@ flowchart TD
     B -- "object misses some targets" --> B2["'Add the missing references' fix"]
     B -- "property is absent" --> B3{"Any targets in the submission?"}
     B3 -- no --> B4["Remove the object"]
-    B3 -- "yes, list rule" --> B5["'Set path to all targets' if full coverage<br/>or several targets; unless full, also<br/>'Set path to [one target]' per target"]
-    B3 -- "yes, single rule" --> B6["'Point path at target' per target"]
-    B -- "covered: targets nobody references" --> B7{"rule_type"}
-    B7 -- "list, with sources" --> B8["'Add to path of source' per source"]
-    B7 -- single --> B9["'Point path of source at target'<br/>for sources whose path is empty"]
+    B3 -- "yes, *_refs path" --> B5["'Set path to all targets' if full coverage<br/>or several targets; unless full, also<br/>'Set path to [one target]' per target"]
+    B3 -- "yes, *_ref path" --> B6["'Point path at target' per target"]
+    B -- "covered: targets nobody references" --> B7{"path ends in _ref or _refs?"}
+    B7 -- "_refs, with sources" --> B8["'Add to path of source' per source"]
+    B7 -- _ref --> B9["'Point path of source at target'<br/>for sources whose path is empty"]
     B8 --> B10["Plus Remove fix per unreferenced target"]
     B9 --> B10
 
-    F -- "disallowed values, single rule" --> F1["'Point path at target' per allowed<br/>target, plus Remove the object"]
-    F -- "disallowed values, list rule" --> F2["'Remove the disallowed references'"]
-    F -- "wrong shape, single rule" --> F3["'Set path to target' per target"]
-    F -- "wrong shape, list rule" --> F4["'Set path to the allowed targets'"]
+    F -- "disallowed values, *_ref path" --> F1["'Point path at target' per allowed<br/>target, plus Remove the object"]
+    F -- "disallowed values, *_refs path" --> F2["'Remove the disallowed references'"]
+    F -- "wrong shape, *_ref path" --> F3["'Set path to target' per target"]
+    F -- "wrong shape, *_refs path" --> F4["'Set path to the allowed targets'"]
 ```
 
 ## 6. Choosing property values (explain_property)

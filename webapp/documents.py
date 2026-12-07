@@ -61,13 +61,22 @@ def ref_type(ref: Any) -> str:
 
 
 def get_path(obj: Any, path: str) -> Any:
-    """Read a dotted property path (the same syntax as embedded_references.property_path)."""
+    """Read a dotted property path (the same syntax as an embedded_references property_paths entry)."""
     current = obj
     for part in path.split('.'):
         if not isinstance(current, dict) or part not in current:
             return None
         current = current[part]
     return current
+
+
+def is_single_ref_path(path: str) -> bool:
+    """Whether an embedded reference property holds one reference rather than a list.
+
+    Profiles no longer state this (embedded_references has no rule_type), so it is inferred
+    from the STIX naming convention, which extensions follow too: a property whose name ends
+    in _ref holds one identifier, one ending in _refs holds a list."""
+    return path.split('.')[-1].endswith('_ref')
 
 
 def describe(obj: Dict[str, Any]) -> str:

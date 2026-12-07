@@ -30,8 +30,9 @@
     {
       "id": "incident",
       "coverage": "full",
-      "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs"
+      ],
       "target_ids": [
         "impact"
       ]

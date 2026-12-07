@@ -1,0 +1,58 @@
+{
+  "object_limits": {
+    "malware-analysis": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "analyses",
+          "ids": [
+            "analysis"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "file": {
+      "min_count": 1,
+      "id_map": [
+        {
+          "name": "files",
+          "ids": [
+            "file"
+          ],
+          "min_count": 1,
+          "max_count": null
+        }
+      ]
+    },
+    "domain-name": {
+      "id_map": [
+        {
+          "name": "other observables",
+          "ids": [
+            "other-sco"
+          ],
+          "min_count": 0,
+          "max_count": null
+        }
+      ]
+    }
+  },
+  "embedded_references": [
+    {
+      "name": "every file is a sample or an analysis result",
+      "id": "analysis",
+      "coverage": "covered",
+      "allow_additional": true,
+      "optional": true,
+      "property_paths": [
+        "sample_ref",
+        "analysis_sco_refs"
+      ],
+      "target_ids": [
+        "file"
+      ]
+    }
+  ]
+}

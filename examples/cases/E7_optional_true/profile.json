@@ -44,8 +44,9 @@
       "coverage": "partial",
       "allow_additional": false,
       "optional": true,
-      "property_path": "observed_data_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "observed_data_refs"
+      ],
       "target_ids": [
         "obs"
       ]

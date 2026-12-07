@@ -1,0 +1,29 @@
+{
+  "type": "bundle",
+  "id": "bundle--d71579a7-1a34-545b-a9e5-4841044e41ac",
+  "objects": [
+    {
+      "type": "file",
+      "spec_version": "2.1",
+      "id": "file--e8e55f53-bbb6-5eaf-8127-134db64602c8",
+      "name": "dropper.exe"
+    },
+    {
+      "type": "file",
+      "spec_version": "2.1",
+      "id": "file--5bef57f9-1d5f-5661-9229-b25117c0bbd8",
+      "name": "payload.dll"
+    },
+    {
+      "type": "malware-analysis",
+      "spec_version": "2.1",
+      "id": "malware-analysis--d71579a7-1a34-545b-a9e5-4841044e41ac",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "product": "sandbox",
+      "analysis_sco_refs": [
+        "file--5bef57f9-1d5f-5661-9229-b25117c0bbd8"
+      ]
+    }
+  ]
+}

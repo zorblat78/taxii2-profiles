@@ -28,9 +28,9 @@ ATTRIBUTED = {
         "marking-definition": {"min_count": 1, "id_map": [{"name": "marking", "ids": ["marking"], "min_count": 1, "max_count": 1}]},
     },
     "embedded_references": [
-        {"id": "report", "property_path": "created_by_ref", "rule_type": "single", "coverage": "partial",
+        {"id": "report", "property_paths": ["created_by_ref"], "coverage": "partial",
          "optional": False, "target_ids": ["author"]},
-        {"id": "report", "property_path": "object_marking_refs", "rule_type": "list", "coverage": "full",
+        {"id": "report", "property_paths": ["object_marking_refs"], "coverage": "full",
          "optional": False, "target_ids": ["marking"]},
     ],
     "question_order": [{"id": "ttp", "type": "attack-pattern"}, {"id": "report", "type": "report"},
@@ -234,6 +234,22 @@ def test_default_answers_build_a_passing_submission(name):
     assert result['result']['status'] == 'pass', [e['guidance']['headline'] for e in result['result']['errors']]
     assert all(c['kind'] == 'added' for c in result['changes'])
 
+
+
+def test_a_rule_with_several_property_paths_is_met_through_any_of_them():
+    # every file must be a malware analysis's sample_ref or one of its analysis_sco_refs
+    template = load(service.REPO_ROOT / 'examples' / 'cases' / 'E12_multiple_property_paths' / 'profile.json')
+    template['question_order'] = [{'id': 'analysis', 'type': 'malware-analysis'}, {'id': 'file', 'type': 'file'}]
+    result = build_with_defaults(template)
+    assert result['result']['status'] == 'pass', [e['guidance']['headline'] for e in result['result']['errors']]
+    objects = result['document']['objects']
+    files = {o['id'] for o in objects if o['type'] == 'file'}
+    referenced = set()
+    for o in objects:
+        if o['type'] == 'malware-analysis':
+            referenced.update([o['sample_ref']] if 'sample_ref' in o else [])
+            referenced.update(o.get('analysis_sco_refs', []))
+    assert files and files <= referenced
 
 def test_links_follow_the_rules():
     result = build_with_defaults(profile('basic_incident_schema'))

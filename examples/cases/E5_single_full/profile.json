@@ -44,8 +44,9 @@
       "coverage": "full",
       "allow_additional": false,
       "optional": false,
-      "property_path": "sighting_of_ref",
-      "rule_type": "single",
+      "property_paths": [
+        "sighting_of_ref"
+      ],
       "target_ids": [
         "attack"
       ]

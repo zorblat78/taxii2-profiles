@@ -58,8 +58,9 @@
       "id": "report",
       "coverage": "covered",
       "allow_additional": true,
-      "property_path": "object_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "object_refs"
+      ],
       "target_ids": [
         "any-rel"
       ]

@@ -19,7 +19,7 @@ A Python tool for validating TAXII templates and the STIX content submitted agai
 4. **`id_map` rules.** For each type, rules run in order and an object is assigned the `ids` of the first rule it matches only.
     - A rule under its `min_count` or over its `max_count` is rejected.
     - With `id_required` true, any object of that type that matched no rule is rejected.
-    - A `property_rules` key names a top-level property, or, with dots, a path through nested objects like `embedded_references.property_path` (for example `extensions.confidentiality-ext.information_type`). A property whose own name contains a dot is matched under that name first. A missing property never matches.
+    - A `property_rules` key names a top-level property, or, with dots, a path through nested objects like an `embedded_references` `property_paths` entry (for example `extensions.confidentiality-ext.information_type`). A property whose own name contains a dot is matched under that name first. A missing property never matches.
 5. **Relationship rules** run in order.
     - A relationship matches when its `relationship_type` (if set) and `property_rules` match and its source and target belong to the rule's `source_ids` and `target_ids` (null means any).
     - Matched relationships are given the rule's `ids` and, unless `allow_passthrough` is true, are not seen by later rules.
@@ -27,10 +27,11 @@ A Python tool for validating TAXII templates and the STIX content submitted agai
     - `source_max` and `target_max` limit matching relationships per object.
     - A relationship that matches the rule's type and one side but not the other is rejected unless `source_additional` or `target_additional` allows it, or a later rule matches it.
     - With `allow_additional_relationships` false, relationships that match no rule are rejected.
-6. **Embedded references** (`embedded_references`) run last, using ids from steps 4 and 5. Each rule reads `property_path` (dot separated, may go through extensions) on objects with the rule's `id`. The value must be a list or a single reference according to `rule_type`, and `optional` controls whether it may be missing.
-    - Values outside `target_ids` are rejected unless `allow_additional` is true.
-    - `full` coverage: every object references every target.
-    - `covered` coverage: every target is referenced by some object.
+6. **Embedded references** (`embedded_references`) run last, using ids from steps 4 and 5. Each rule reads every path in `property_paths` (a list of one or more dot separated paths, which may go through extensions) on objects with the rule's `id`, and an object's references are the union of the values at all of its paths. A rule usually has one path; several cover cases such as a malware analysis, where every file must be either its `sample_ref` or one of its `analysis_sco_refs` (or both, when one analysis's result is analysed again). The rule does not state a shape: a string is read as one reference and a list of strings as several, and any other value is rejected. `optional` controls whether the properties may be missing; an object is missing the reference only when none of its paths has a value.
+    - Values outside `target_ids` are rejected unless `allow_additional` is true. The error names the path holding them.
+    - `full` coverage: every object references every target, at any of its paths.
+    - `covered` coverage: every target is referenced by some object, at any of its paths.
+    - Errors about a rule with several paths give them joined by ", " in `path` and as a list in `details.paths`.
 
 If steps 2 or 3 produce errors, later steps are skipped.
 

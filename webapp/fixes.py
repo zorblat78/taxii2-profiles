@@ -15,7 +15,7 @@ Operations (every ``id`` is a STIX id in the document):
 - ``{"op": "add_object", "object": {...}}``
 - ``{"op": "replace_object", "id": ..., "object": {...}}``
 
-Paths are dotted, like ``embedded_references.property_path``, and may go through extensions.
+Paths are dotted, like an ``embedded_references`` ``property_paths`` entry, and may go through extensions.
 
 Removing an object also removes what would otherwise dangle: relationships and sightings that
 point at it, its id in every ``_refs`` list, and any other ``_ref`` property that holds it. Those

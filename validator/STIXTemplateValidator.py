@@ -51,6 +51,12 @@ def _ref_type(ref: Any) -> str:
     return ""
 
 
+def embedded_rule_name(rule: Dict[str, Any]) -> str:
+    """The name errors use for an embedded reference rule: its own name, or '<id> <paths>' with
+    the property_paths joined by ', ' when it has none."""
+    return rule.get("name") or f"{rule['id']} {', '.join(rule.get('property_paths') or [])}"
+
+
 def _is_placeholder(obj: Dict[str, Any]) -> bool:
     return bool(obj.get(PLACEHOLDER_KEY, False))
 
@@ -812,7 +818,7 @@ class STIXTemplateValidator:
     def _validate_property_rule(self, obj: Dict[str, Any], key: str, property_rule: Dict[str, Any]) -> bool:
         """Return True if the property at key satisfies the property rule. A missing property never
         matches. A key with dots is a path through nested objects, like
-        embedded_references.property_path ("extensions.confidentiality-ext.information_type"); a
+        an embedded_references property_paths entry ("extensions.confidentiality-ext.information_type"); a
         property whose own name has a dot is still found under that name first."""
         if not isinstance(obj, dict):
             return False
@@ -1053,15 +1059,25 @@ class STIXTemplateValidator:
     # -- Step 6 ----------------------------------------------------------
 
     def _validate_embedded_references(self, objects_by_id: Dict[str, List[Dict[str, Any]]]) -> List[ProfileValidationError]:
+        """Step 6: check the embedded reference rules.
+
+        Each rule names one or more property_paths. The references a source object holds are the
+        union of the values at all of its paths, so coverage, allow_additional and the targets
+        are judged across every path together: with paths ["sample_ref", "analysis_sco_refs"] a
+        file counts as referenced whether it is a sample, a result, or both. Errors about one
+        value carry that value's path; errors about the rule as a whole carry every path joined
+        with ", " in path and the list in details['paths'].
+        """
         errors: List[ProfileValidationError] = []
 
         for ref_rule in self.embedded_references:
             source_rule_id = ref_rule["id"]
             coverage = ref_rule["coverage"]
-            property_path = ref_rule["property_path"]
-            rule_type = ref_rule["rule_type"]
+            property_paths: List[str] = list(ref_rule["property_paths"])
             allow_additional = ref_rule.get("allow_additional", False)
-            rule_name = ref_rule.get("name", f"{source_rule_id} {property_path}")
+            rule_name = embedded_rule_name(ref_rule)
+            all_paths = ", ".join(property_paths)
+            path_details = {'paths': property_paths} if len(property_paths) > 1 else {}
 
             full_set: Set[str] = set()
             for target_id in ref_rule.get('target_ids', []):
@@ -1070,43 +1086,50 @@ class STIXTemplateValidator:
 
             sources = [o for o in objects_by_id.get(source_rule_id, []) if not _is_placeholder(o)]
             for obj in sources:
-                field_value = self._get_referenced_field(obj, property_path)
-                if field_value is None:
+                values: List[str] = []
+                present = False
+                for property_path in property_paths:
+                    field_value = self._get_referenced_field(obj, property_path)
+                    if field_value is None:
+                        continue
+                    present = True
+                    # The shape is inferred from the value: one reference (a string, as in a
+                    # *_ref property) or a list of references (a *_refs property). Anything
+                    # else cannot hold references at all.
+                    if isinstance(field_value, str):
+                        path_values = [field_value]
+                    elif isinstance(field_value, list) and all(isinstance(v, str) for v in field_value):
+                        path_values = field_value
+                    else:
+                        errors.append(ProfileValidationError(
+                            error_type='forbidden_embedded', obj_type=obj.get('type', ''), rule_name=rule_name,
+                            stix_id=obj.get('id', ''), path=property_path,
+                            details={'reason': 'embedded reference fields must be a string or list of strings'}))
+                        continue
+
+                    extra = sorted({v for v in path_values if v not in full_set})
+                    if extra and not allow_additional:
+                        errors.append(ProfileValidationError(
+                            error_type='forbidden_embedded',
+                            obj_type=obj.get('type', ''),
+                            rule_name=rule_name,
+                            stix_id=obj.get('id', ''),
+                            path=property_path,
+                            additional_values=extra,
+                        ))
+                    values.extend(path_values)
+
+                if not present:
                     if not ref_rule.get("optional", False):
                         errors.append(ProfileValidationError(
                             error_type='missing_embedded',
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
                             stix_id=obj.get('id', ''),
-                            path=property_path,
+                            path=all_paths,
+                            details=dict(path_details),
                         ))
                     continue
-
-                if rule_type == "list":
-                    if not isinstance(field_value, list):
-                        errors.append(ProfileValidationError(
-                            error_type='forbidden_embedded', obj_type=obj.get('type', ''), rule_name=rule_name,
-                            stix_id=obj.get('id', ''), path=property_path, details={'reason': 'expected a list'}))
-                        continue
-                    values = field_value
-                else:
-                    if not isinstance(field_value, str):
-                        errors.append(ProfileValidationError(
-                            error_type='forbidden_embedded', obj_type=obj.get('type', ''), rule_name=rule_name,
-                            stix_id=obj.get('id', ''), path=property_path, details={'reason': 'expected a single reference'}))
-                        continue
-                    values = [field_value]
-
-                extra = sorted({v for v in values if v not in full_set})
-                if extra and not allow_additional:
-                    errors.append(ProfileValidationError(
-                        error_type='forbidden_embedded',
-                        obj_type=obj.get('type', ''),
-                        rule_name=rule_name,
-                        stix_id=obj.get('id', ''),
-                        path=property_path,
-                        additional_values=extra,
-                    ))
 
                 remaining_set.difference_update(values)
 
@@ -1118,8 +1141,9 @@ class STIXTemplateValidator:
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
                             stix_id=obj.get('id', ''),
-                            path=property_path,
+                            path=all_paths,
                             missing_values=missing,
+                            details=dict(path_details),
                         ))
 
             if coverage == "covered" and remaining_set:
@@ -1127,10 +1151,10 @@ class STIXTemplateValidator:
                 errors.append(ProfileValidationError(
                     error_type='missing_embedded',
                     obj_type=", ".join(source_types),
-                    path=property_path,
+                    path=all_paths,
                     rule_name=rule_name,
                     missing_values=sorted(remaining_set),
-                    details={'sources': [o.get('id') for o in sources]},
+                    details=dict(path_details, sources=[o.get('id') for o in sources]),
                 ))
 
         return errors

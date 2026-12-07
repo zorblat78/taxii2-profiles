@@ -1,0 +1,61 @@
+{
+  "type": "bundle",
+  "id": "bundle--cd00d92e-7519-58f3-966c-12675b1c5783",
+  "objects": [
+    {
+      "type": "file",
+      "spec_version": "2.1",
+      "id": "file--e8e55f53-bbb6-5eaf-8127-134db64602c8",
+      "name": "dropper.exe"
+    },
+    {
+      "type": "file",
+      "spec_version": "2.1",
+      "id": "file--5bef57f9-1d5f-5661-9229-b25117c0bbd8",
+      "name": "payload.dll"
+    },
+    {
+      "type": "file",
+      "spec_version": "2.1",
+      "id": "file--79ddb11e-5dd7-5a7c-ab55-c48b78ea2226",
+      "name": "config.bin"
+    },
+    {
+      "type": "domain-name",
+      "spec_version": "2.1",
+      "id": "domain-name--c71efd7d-72c0-56e7-8f37-7a126ee8a27f",
+      "value": "c2.example.com"
+    },
+    {
+      "type": "malware-analysis",
+      "spec_version": "2.1",
+      "id": "malware-analysis--cd176495-4aa4-5e01-8d01-31a741a940a9",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "product": "sandbox",
+      "sample_ref": "file--e8e55f53-bbb6-5eaf-8127-134db64602c8",
+      "analysis_sco_refs": [
+        "file--5bef57f9-1d5f-5661-9229-b25117c0bbd8"
+      ]
+    },
+    {
+      "type": "malware-analysis",
+      "spec_version": "2.1",
+      "id": "malware-analysis--06c9146c-0812-5857-baca-63708ad268aa",
+      "created": "2026-01-01T00:00:00.000Z",
+      "modified": "2026-01-01T00:00:00.000Z",
+      "product": "sandbox",
+      "sample_ref": "file--5bef57f9-1d5f-5661-9229-b25117c0bbd8",
+      "analysis_sco_refs": [
+        "file--79ddb11e-5dd7-5a7c-ab55-c48b78ea2226",
+        "domain-name--c71efd7d-72c0-56e7-8f37-7a126ee8a27f"
+      ]
+    },
+    {
+      "type": "file",
+      "spec_version": "2.1",
+      "id": "file--3c7fc8f9-76d2-58c9-861e-f48a6f965ce6",
+      "name": "readme.txt"
+    }
+  ]
+}

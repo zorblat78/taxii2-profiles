@@ -62,6 +62,8 @@ ONE_CLICK = [
     ('E6_single_forbidden', 'reject_wrong_target.json', 'Point sighting_of_ref at'),
     ('E10_path_through_extension', 'reject_missing_field.json', 'Set extensions.'),
     ('E11_relationship_targets', 'reject.json', 'Add to object_refs'),
+    ('E12_multiple_property_paths', 'reject_unreferenced_file.json', 'Add to analysis_sco_refs'),
+    ('E12_multiple_property_paths', 'reject_sample_missing.json', 'Point sample_ref'),
     ('L1_allow_additional_false', 'reject_unlisted_malware.json', 'Remove malware'),
     ('L3_type_max_count', 'reject_two.json', 'Remove incident'),
     ('P2_string_array', 'reject_missing_required.json', 'Change roles'),
@@ -173,3 +175,11 @@ def test_report_missing_objects_gets_a_working_fix():
     fix = err['guidance']['fixes'][0]
     assert 'missing reference' in fix['label']
     assert service.preview(profile, doc, fix['operations'])['result']['status'] == 'pass'
+
+
+def test_single_or_list_is_inferred_from_the_property_name():
+    from webapp.documents import is_single_ref_path
+    assert is_single_ref_path('sighting_of_ref')
+    assert is_single_ref_path('created_by_ref')
+    assert not is_single_ref_path('object_refs')
+    assert not is_single_ref_path('extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs')

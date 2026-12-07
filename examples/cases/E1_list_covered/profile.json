@@ -42,8 +42,9 @@
     {
       "id": "obs",
       "coverage": "covered",
-      "property_path": "object_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "object_refs"
+      ],
       "target_ids": [
         "sco"
       ]

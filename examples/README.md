@@ -37,8 +37,9 @@ Example objects of the types defined by the incident extension suite (`impact`, 
 | `D2_max_objects_envelope` | 3 | max_objects caps how many objects are analyzed. An envelope with more objects is rejected before any rule runs. The default is no limit. |
 | `D3_max_objects_resolution` | 3 | Resolved objects count toward max_objects. Before each lookup the validator checks whether the objects already collected plus every id in the batch (the most the lookup could return) would pass the limit; if so it rejects the document without calling the store. |
 | `D4_batched_lookups` | 5 | Lookups are batched one level at a time. The report references two incidents and its author (the author twice); all three are fetched in one lookup. Both incidents name the same author, which is fetched once in a second lookup. An id that is not in the cache is part of the same first batch and ends up unresolved. With max_objects set, a batch is only requested if every id in it could fit: the check counts ids asked for, not ids that turn out to exist. |
-| `E10_path_through_extension` | 2 | property_path can go through extensions, as in basic_incident_schema. |
+| `E10_path_through_extension` | 2 | property_paths entries can go through extensions, as in basic_incident_schema. |
 | `E11_relationship_targets` | 2 | Embedded rules can target relationship ids assigned by relationship_rules. |
+| `E12_multiple_property_paths` | 4 | property_paths with several paths: coverage uses the union of references across them, so every file must be a malware analysis's sample_ref or in its analysis_sco_refs, or both (recursive analysis). |
 | `E1_list_covered` | 2 | list + covered: every target must be referenced by at least one source object. |
 | `E2_list_full` | 2 | list + full: every source object must reference every target. |
 | `E3_list_partial` | 2 | list + partial: a subset is fine, but with allow_additional false every value must be a target. |

@@ -174,13 +174,13 @@ Relationships that touch an allowed unresolved object count as matches but never
 flowchart TD
     A["Next embedded_references rule"] --> B["targets = STIX ids that matched target_ids<br/>in step 4 or 5, relationships included"]
     B --> C["sources = non-placeholder objects<br/>that matched the rule's id"]
-    C --> D["For each source: read property_path<br/>dotted, may go through extensions"]
-    D --> E{"Value present?"}
+    C --> D["For each source: read every path in property_paths<br/>dotted, may go through extensions;<br/>its references are the union across paths"]
+    D --> E{"Value present at any path?"}
     E -- no --> E0{"optional?"}
     E0 -- no --> X1[["missing_embedded"]]
     E0 -- yes --> D
-    E -- yes --> F{"Shape fits rule_type?<br/>list = array, single = one id string"}
-    F -- no --> X2[["forbidden_embedded<br/>expected a list / single reference"]]
+    E -- yes --> F{"One id string or a list of id strings?<br/>shape is inferred from the value"}
+    F -- no --> X2[["forbidden_embedded<br/>must be a string or list of strings"]]
     F -- yes --> G{"Values outside targets<br/>and allow_additional false?"}
     G -- yes --> X3[["forbidden_embedded<br/>additional_values"]]
     G -- no --> H

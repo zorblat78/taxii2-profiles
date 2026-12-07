@@ -30,7 +30,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from . import explain, introspect
-from .documents import get_objects, index_by_id, ref_type, get_path, describe
+from .documents import get_objects, index_by_id, ref_type, get_path, describe, is_single_ref_path
 from .fixes import stix_now
 
 # Most alternatives (options, or fixes that each pick a different object) offered for one error,
@@ -549,89 +549,107 @@ def _embedded_targets(ctx: Context, rule: Dict[str, Any]) -> List[str]:
     return out
 
 
+def _rule_paths(rule: Dict[str, Any], e) -> List[str]:
+    """The property paths an embedded-reference error is about: the rule's property_paths (an
+    error about the rule as a whole carries them joined in e.path and listed in
+    e.details['paths']), or just e.path when the rule is unknown."""
+    return list(rule.get('property_paths') or e.details.get('paths') or [e.path])
+
+
 def _missing_embedded(ctx: Context, e) -> Dict[str, Any]:
     """missing_embedded: an embedded-reference rule (e.g. a report's object_refs, or a property
-    such as created_by_ref) is not met. There are four cases, handled in order:
+    such as created_by_ref) is not met. A rule may name several property_paths; references at
+    any of them count, so fixes are offered per path. There are four cases, handled in order:
 
-      1. A 'single' rule (one reference) whose object is still missing targets: it would have
-         to point at several, which is impossible; suggests removing extra targets or changing
-         the profile.
-      2. An object (e.stix_id) is missing some required references (e.missing_values);
-         offers to add them.
-      3. An object has no value at e.path at all; offers to set it to the allowed targets.
+      1. An object (e.stix_id) is missing some required references (e.missing_values) and every
+         path holds a single reference (ends in _ref): it would have to point at several, which
+         is impossible; suggests removing extra targets or changing the profile.
+      2. An object is missing some required references; offers to add them to each list path.
+      3. An object has no value at any of the paths; offers to set one to the allowed targets.
       4. No e.stix_id ('covered' coverage): some targets are referenced by no source object;
-         offers to add them to a source (list rules) or point an empty source at them
-         (single rules), or to remove the unreferenced targets.
+         offers to add them to a source's list path, point a source's empty single path at
+         them, or remove the unreferenced targets.
     """
     rule = ctx.rules.embedded_rules.get(e.rule_name) or {}
-    is_list = rule.get('rule_type', 'list') == 'list'
-    path = e.path
+    paths = _rule_paths(rule, e)
+    list_paths = [p for p in paths if not is_single_ref_path(p)]
+    single_paths = [p for p in paths if is_single_ref_path(p)]
+    where = paths[0] if len(paths) == 1 else ' or '.join(paths)
 
-    if e.stix_id and e.missing_values and rule.get('rule_type') == 'single':
-        g = _block(f"Rule \u201c{e.rule_name}\u201d requires {ctx.label(e.stix_id)} to point at every target in {path}, "
-                   f"but {path} holds a single reference, so it can only point at one.",
+    if e.stix_id and e.missing_values and not list_paths:
+        g = _block(f"Rule \u201c{e.rule_name}\u201d requires {ctx.label(e.stix_id)} to point at every target in {where}, "
+                   f"but {where} holds a single reference, so it can only point at "
+                   f"{'one' if len(paths) == 1 else _plural(len(paths), 'object')}.",
                    objects=[e.stix_id] + e.missing_values)
         for m in e.missing_values:
             g['lines'].append(f"Not pointed at: {ctx.label(m)}.")
-        g['lines'].append("With more than one target this rule cannot be met. Keep one target in the submission "
+        g['lines'].append("With more targets than references this rule cannot be met. Keep fewer targets in the submission "
                           "(remove the others), or ask the profile owner whether the rule should use covered coverage.")
         g['fixes'].extend(_remove_fix(ctx, m) for m in e.missing_values[:MAX_OPTIONS] if m in ctx.by_id)
         return g
 
     if e.stix_id and e.missing_values:
-        g = _block(f"{ctx.label(e.stix_id)} must reference {_plural(len(e.missing_values), 'more object')} in {path}.",
+        g = _block(f"{ctx.label(e.stix_id)} must reference {_plural(len(e.missing_values), 'more object')} in {where}.",
                    objects=[e.stix_id] + e.missing_values)
         for m in e.missing_values:
             g['lines'].append(f"Missing: {ctx.label(m)}.")
-        g['fixes'].append({'label': f"Add the {_plural(len(e.missing_values), 'missing reference')} to {path}",
-                           'operations': [{'op': 'add_ref', 'id': e.stix_id, 'path': path, 'value': m} for m in e.missing_values]})
+        for path in list_paths:
+            label = f"Add the {_plural(len(e.missing_values), 'missing reference')}"
+            g['fixes'].append({'label': label + (f" to {path}" if len(list_paths) > 1 else ''),
+                               'operations': [{'op': 'add_ref', 'id': e.stix_id, 'path': path, 'value': m}
+                                              for m in e.missing_values]})
         return g
 
     targets = _embedded_targets(ctx, rule)
     if e.stix_id:
-        g = _block(f"{ctx.label(e.stix_id)} has no {path}, which rule “{e.rule_name}” requires.", objects=[e.stix_id])
+        g = _block(f"{ctx.label(e.stix_id)} has no {where}, which rule “{e.rule_name}” requires.", objects=[e.stix_id])
         if not targets:
             types = ', '.join(sorted(introspect.types_for_rule_ids(ctx.v, rule.get('target_ids')))) or 'target'
             g['lines'].append(f"The submission has no object it could point at ({types}). Add one and reference it here, or remove this object.")
             g['fixes'].append(_remove_fix(ctx, e.stix_id))
             return g
-        g['lines'].append(f"It should {'list' if is_list else 'point at'} " +
-                          ('these objects:' if is_list else 'one of these objects:'))
-        if is_list:
-            if rule.get('coverage') == 'full' or len(targets) > 1:
-                g['fixes'].append({'label': f"Set {path} to all {len(targets)} target(s)",
-                                   'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': targets}]})
-            if rule.get('coverage') != 'full':
-                g['fixes'].extend({'label': f"Set {path} to [{ctx.label(t)}]",
-                                   'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': [t]}]}
+        for path in paths:
+            if not is_single_ref_path(path):
+                g['lines'].append(f"{path} should list these objects:")
+                if rule.get('coverage') == 'full' or len(targets) > 1:
+                    g['fixes'].append({'label': f"Set {path} to all {len(targets)} target(s)",
+                                       'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': targets}]})
+                if rule.get('coverage') != 'full':
+                    g['fixes'].extend({'label': f"Set {path} to [{ctx.label(t)}]",
+                                       'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': [t]}]}
+                                      for t in targets[:MAX_OPTIONS])
+            else:
+                g['lines'].append(f"{path} should point at one of these objects:")
+                g['fixes'].extend({'label': f"Point {path} at {ctx.label(t)}",
+                                   'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': t}]}
                                   for t in targets[:MAX_OPTIONS])
-        else:
-            g['fixes'].extend({'label': f"Point {path} at {ctx.label(t)}",
-                               'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': t}]}
-                              for t in targets[:MAX_OPTIONS])
         return g
 
     # covered: some targets are referenced by no source object
     missing = e.missing_values
     sources = [s for s in e.details.get('sources', []) if s in ctx.by_id]
-    g = _block(f"{_plural(len(missing), 'object')} must be referenced from {path} of {article(e.obj_type)}, but nothing references "
+    g = _block(f"{_plural(len(missing), 'object')} must be referenced from {where} of {article(e.obj_type)}, but nothing references "
                f"{'it' if len(missing) == 1 else 'them'}.", objects=missing + sources)
     for m in missing:
         g['lines'].append(f"Not referenced: {ctx.label(m)}.")
-    if is_list and sources:
+    if list_paths and sources:
         g['lines'].append(f"Add {'it' if len(missing) == 1 else 'them'} to one of these objects:")
         for s in sources[:MAX_OPTIONS]:
-            g['fixes'].append({'label': f"Add to {path} of {ctx.label(s)}",
-                               'operations': [{'op': 'add_ref', 'id': s, 'path': path, 'value': m} for m in missing]})
-    elif not is_list:
-        g['lines'].append(f"Each {e.obj_type} can point at only one object, so add {article(e.obj_type)} for each, "
-                          f"or point {article(e.obj_type)} that has no {path} yet at it.")
-        empty = [s for s in sources if get_path(ctx.by_id[s], path) is None]
-        for s in empty[:MAX_OPTIONS]:
-            for m in missing[:MAX_OPTIONS]:
-                g['fixes'].append({'label': f"Point {path} of {ctx.label(s)} at {ctx.label(m)}",
-                                   'operations': [{'op': 'set_property', 'id': s, 'path': path, 'value': m}]})
-    else:
+            for path in list_paths:
+                g['fixes'].append({'label': f"Add to {path} of {ctx.label(s)}",
+                                   'operations': [{'op': 'add_ref', 'id': s, 'path': path, 'value': m} for m in missing]})
+    empty_by_path = {path: [s for s in sources if get_path(ctx.by_id[s], path) is None] for path in single_paths}
+    # with a list path to add to, only mention the single paths when one of them is still free
+    if single_paths and (not list_paths or any(empty_by_path.values())):
+        g['lines'].append(f"Each {e.obj_type} can point at only one object from {' or '.join(single_paths)}, so add "
+                          f"{article(e.obj_type)} for each, or point {article(e.obj_type)} that has no value there yet at it.")
+        for path in single_paths:
+            empty = empty_by_path[path]
+            for s in empty[:MAX_OPTIONS]:
+                for m in missing[:MAX_OPTIONS]:
+                    g['fixes'].append({'label': f"Point {path} of {ctx.label(s)} at {ctx.label(m)}",
+                                       'operations': [{'op': 'set_property', 'id': s, 'path': path, 'value': m}]})
+    if not sources:
         g['lines'].append(f"There is no {e.obj_type} matching the rule to add {'it' if len(missing) == 1 else 'them'} to.")
     g['lines'].append("If an object does not belong in the submission, remove it instead.")
     g['fixes'].extend(_remove_fix(ctx, m) for m in missing[:MAX_OPTIONS] if m in ctx.by_id)
@@ -642,18 +660,19 @@ def _forbidden_embedded(ctx: Context, e) -> Dict[str, Any]:
     """forbidden_embedded: an embedded reference points where the rule does not allow.
 
     With e.additional_values, the object references objects the rule does not allow: for a
-    'single' rule it offers to re-point the reference at an allowed target, for a list rule to
+    single-reference (*_ref) property it offers to re-point the reference at an allowed target, for a list rule to
     remove the disallowed entries. Otherwise the value at e.path has the wrong shape (e.g. a
     list where one reference is expected) and it offers to replace it with the allowed targets.
     """
     rule = ctx.rules.embedded_rules.get(e.rule_name) or {}
     targets = _embedded_targets(ctx, rule)
+    single = is_single_ref_path(e.path)
     if e.additional_values:
         g = _block(f"{ctx.label(e.stix_id)} references {_plural(len(e.additional_values), 'object')} in {e.path} "
                    f"that rule “{e.rule_name}” does not allow.", objects=[e.stix_id] + e.additional_values)
         for a in e.additional_values:
             g['lines'].append(f"Not allowed: {ctx.label(a)}.")
-        if rule.get('rule_type') == 'single':
+        if single:
             if targets:
                 g['lines'].append("Point it at an allowed object instead:")
                 g['fixes'].extend({'label': f"Point {e.path} at {ctx.label(t)}",
@@ -669,7 +688,7 @@ def _forbidden_embedded(ctx: Context, e) -> Dict[str, Any]:
         return g
     reason = e.details.get('reason', 'invalid value')
     g = _block(f"{e.path} on {ctx.label(e.stix_id)} has the wrong shape: {reason}.", objects=[e.stix_id])
-    if rule.get('rule_type') == 'single' and targets:
+    if single and targets:
         g['fixes'].extend({'label': f"Set {e.path} to {ctx.label(t)}",
                            'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': e.path, 'value': t}]}
                           for t in targets[:MAX_OPTIONS])

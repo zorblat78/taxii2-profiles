@@ -101,8 +101,9 @@
     {
       "id": "observation",
       "coverage": "covered",
-      "property_path": "object_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "object_refs"
+      ],
       "target_ids": [
         "sco"
       ]
@@ -111,8 +112,9 @@
       "id": "sighting",
       "coverage": "covered",
       "optional": true,
-      "property_path": "observed_data_refs",
-      "rule_type": "list",
+      "property_paths": [
+        "observed_data_refs"
+      ],
       "target_ids": [
         "observation"
       ]
@@ -122,8 +124,9 @@
       "coverage": "covered",
       "allow_additional": true,
       "optional": true,
-      "property_path": "sighting_of_ref",
-      "rule_type": "single",
+      "property_paths": [
+        "sighting_of_ref"
+      ],
       "target_ids": [
         "attack"
       ]

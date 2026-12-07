@@ -1,5 +1,5 @@
 {
-  "description": "property_path can go through extensions, as in basic_incident_schema.",
+  "description": "property_paths entries can go through extensions, as in basic_incident_schema.",
   "profile": "profile.json",
   "runs": [
     {
