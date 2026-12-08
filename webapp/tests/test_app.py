@@ -36,7 +36,7 @@ def sample(name):
 def test_profiles_are_listed_by_file_name(client):
     data = client.get('/api/profiles').get_json()
     by_name = {p['name']: p for p in data['profiles']}
-    assert set(by_name) == {'basic_incident_schema', 'no_report', 'sighting', 'broken',
+    assert set(by_name) == {'basic_incident_schema', 'malware_report', 'no_report', 'sighting', 'broken',
                             'not_json', 'plain', 'twin'}
     assert by_name['sighting']['valid'] is True
     assert by_name['broken']['valid'] is False and by_name['broken']['errors']
