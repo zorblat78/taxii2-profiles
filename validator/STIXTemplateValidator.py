@@ -1021,7 +1021,7 @@ class STIXTemplateValidator:
                 if coverage == "covered":
                     if not have:
                         missing = []
-                else:  # full: related to every object on the other side
+                elif coverage == "full":  # full: related to every object on the other side
                     gap = sorted(other_universe - have - {stix_id})
                     if gap:
                         missing = gap
