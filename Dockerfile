@@ -10,14 +10,14 @@
 # --host overrides the default. See webapp/README.md.
 #
 # Build arguments:
-#   ATTACK_VERSION  MITRE ATT&CK release split into the object cache: 20.1 (default), another
+#   ATTACK_VERSION  MITRE ATT&CK release split into the object cache: 20.2 (default), another
 #                   release such as 19.2, "latest", or "none" for an empty cache
 #   EXTENSION_REF   commit of oasis-open/cti-stix-common-objects to take extension schemas from
 
 # The builder's Python must match the runtime image's (3.13 in distroless python3-debian13), because
 # dependencies with compiled parts (rpds-py, markupsafe, ...) are installed here and copied over.
 ARG PYTHON_VERSION=3.13
-ARG ATTACK_VERSION=latest
+ARG ATTACK_VERSION=20.2
 ARG EXTENSION_REF=main
 
 # ---- deps: install the runtime dependencies into /deps ----------------------------------------
@@ -47,15 +47,12 @@ COPY docker/build_data.py ./build_data.py
 # ATT&CK objects to /out/cache/<STIX id>.json; extension schemas (no examples) to /out/extensions,
 # with the repository's extensions/ folders replacing downloaded ones of the same name
 ARG ATTACK_VERSION
+COPY validator /validator
 RUN python build_data.py --attack-version "${ATTACK_VERSION}" --cache /out/cache \
         --specs common_extensions/extension-definition-specifications --local local-extensions --extensions /out/extensions
-
-# ---- types: list every STIX object type and property for the validator's question checks ---------
-FROM python:${PYTHON_VERSION}-slim-trixie AS types
 COPY --from=deps /deps /deps
-COPY --from=data /out/extensions /extensions
-COPY validator /validator
-RUN PYTHONPATH=/deps python /validator/QuestionTypes.py --extensions /extensions --output /stix_types.json
+RUN PYTHONPATH=/deps python /validator/QuestionTypes.py --extensions /out/extensions --output /out/stix_types.json
+
 
 # ---- runtime: distroless Python, no shell or package manager, runs as a non-root user ---------
 FROM gcr.io/distroless/python3-debian13:nonroot
@@ -68,7 +65,7 @@ COPY examples/profiles ./examples/profiles
 COPY examples/stix ./examples/stix
 COPY --from=data /out/extensions ./extensions
 COPY --from=data /out/cache ./cache
-COPY --from=types /stix_types.json ./stix_types.json
+COPY --from=data /out/stix_types.json ./stix_types.json
 
 ENV PYTHONPATH=/deps:/app \
     PYTHONDONTWRITEBYTECODE=1 \

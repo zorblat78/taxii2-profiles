@@ -268,6 +268,36 @@ def test_links_follow_the_rules():
     assert result['links'] == []  # every link had one possible target
 
 
+def test_partial_references_leave_uploaded_notes_alone():
+    # the malware report's notes must reference something, not everything
+    document = load(STIX / 'malware_analysis.json')
+    result = generate(profile('malware_report'), document)
+    assert result['links'] == [] and result['changes'] == []
+    assert result['result']['status'] == 'pass'
+
+
+def test_partial_references_are_asked_for_when_a_note_has_none():
+    template = profile('malware_report')
+    template['question_order'] = [{'id': 'note', 'type': 'note', 'multiple': True}]
+    document = load(STIX / 'malware_analysis.json')
+    answers = {'instances': {'note:note': [{'content': 'A new note'}]}}
+    result = generate(template, document, answers)
+    question, = result['links']
+    assert question['multi'] and question['value'] == [question['options'][0]['value']]
+
+    def new_note(result):
+        return next(o for o in result['document']['objects'] if o.get('content') == 'A new note')
+
+    assert new_note(result)['object_refs'] == question['value']
+    chosen = [o['value'] for o in question['options'] if o['value'].startswith('file--')][:2]
+    answers['links'] = {question['key']: chosen}
+    assert new_note(generate(template, document, answers))['object_refs'] == chosen
+    # choosing nothing does not bring back every object
+    answers['links'] = {question['key']: []}
+    result = generate(template, document, answers)
+    assert len(result['links']) == 1 and not new_note(result).get('object_refs')
+
+
 def test_ids_are_stable_for_the_same_seed_and_scos_are_deterministic():
     first = build_with_defaults(profile('sighting'))['document']['objects']
     second = build_with_defaults(profile('sighting'))['document']['objects']

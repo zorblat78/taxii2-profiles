@@ -186,7 +186,8 @@ read `type`, `is_list` or `default_value` yet: it works out each input from the 
   creates gets both; any object can be marked as not created by you.
 - **Linking.** Relationship rules are applied first (every pair for `full` coverage, the fewest
   relationships that satisfy `covered`, nothing for `partial`), then embedded references (including
-  paths through extensions), then references STIX requires that no rule fills, such as a report's
+  paths through extensions; for `partial`, an object that already references something is left alone,
+  and one that must but does not becomes a link question), then references STIX requires that no rule fills, such as a report's
   `object_refs` or a sighting's `sighting_of_ref`. A link with one possible target is made without
   asking. A real choice becomes a link question on the review, with a default picked; questions with
   the same choices can be set all at once, and after changing one the rest of its group can follow.
@@ -335,5 +336,6 @@ The diagram uses the OASIS STIX visualizer,
 [vis-network](https://visjs.github.io/vis-network/) (copyright Almende B.V. and visjs contributors,
 dual licensed Apache-2.0 or MIT, notice kept at the top of `vis-network.min.js`) are copied unchanged
 into `static/stix2viz/`, with the OASIS license in `static/stix2viz/LICENSE`. The app only passes it
-a configuration (icon folder, impact labels, optional report edges) and colors the nodes and edges
-that have problems.
+a configuration (icon folder, impact labels, optional report edges, and edges for references the
+visualizer leaves out, listed in `EXTRA_REFERENCES` in `static/diagram.js`) and colors the nodes and
+edges that have problems.

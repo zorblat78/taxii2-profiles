@@ -934,6 +934,7 @@ class Linker:
         self.attribution = attribution  # callable(obj) that sets created_by_ref and markings
         self.answers = ctx.answers.get('links') or {}
         self.questions: List[Dict[str, Any]] = []  # link questions asked so far, sent to the browser
+        self.asked_refs: set = set()  # (object id, path) a 'partial' rule asked about, not asked again by required_refs
 
     def index(self) -> Dict[str, Dict[str, Any]]:
         """The current objects by id (rebuilt on each call, as objects are added)."""
@@ -1069,9 +1070,10 @@ class Linker:
         A rule may name several property_paths; references at any of them count, and new ones
         are written to the first path that holds a list (or the first path, when all hold one
         reference). Single-reference rules: point each source that has no value at a target,
-        preferring targets no other source uses. List rules with 'full' coverage (or required
-        'partial'): list every target. 'covered': make sure each target is listed by some
-        source, asking which one.
+        preferring targets no other source uses. List rules with 'full' coverage: list every
+        target. 'partial': leave a source that already references something alone; when the
+        property is required and the source has none, ask which targets it lists. 'covered':
+        make sure each target is listed by some source, asking which one.
         """
         m = self.matches()
         by_rule_id = m.ids_by_rule_id
@@ -1112,7 +1114,7 @@ class Linker:
                         _set_path(o, path, value)
                         used.add(value)
                 continue
-            if coverage == 'full' or (coverage == 'partial' and not optional):
+            if coverage == 'full':
                 for o in sources:
                     current = get_path(o, path)
                     current = list(current) if isinstance(current, list) else []
@@ -1120,6 +1122,17 @@ class Linker:
                     add = [t for t in targets if t not in held and t != o['id']]
                     if add or _empty(current) and not held:
                         _set_path(o, path, current + add)
+                continue
+            if coverage == 'partial':
+                for o in sources:
+                    if optional or _refs_at(o, paths):
+                        continue
+                    options = [t for t in targets if t != o['id']]
+                    value = self.choose(f"emb:{rule_key}:{o['id']}", name, f"Which objects does {_label(o)} list in {path}?",
+                                        options, options[:1], multi=True)
+                    self.asked_refs.add((o['id'], path))
+                    if value:
+                        _set_path(o, path, value)
                 continue
             # covered: every target listed by at least one source, at any of the paths
             listed = {t for o in sources for t in _refs_at(o, paths)}
@@ -1146,7 +1159,7 @@ class Linker:
             for f in fields:
                 if f['kind'] not in ('ref', 'refs') or f.get('source') != 'stix' or not _empty(get_path(obj, f['path'])):
                     continue
-                if obj['type'] == 'relationship':
+                if obj['type'] == 'relationship' or (stix_id, f['path']) in self.asked_refs:
                     continue
                 multi = f['kind'] == 'refs'
                 if obj['type'] in CONTAINER_TYPES and f['path'] == 'object_refs':

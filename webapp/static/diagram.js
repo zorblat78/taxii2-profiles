@@ -11,8 +11,46 @@ const DIAGRAM_PANELS = {
   'wizard-diagram': { note: 'wizard-diagram-note', refs: 'wizard-diagram-report-refs' },
 };
 
-// Visualizer settings for one drawing: where the icons are, the impact icon's file name, whether
-// report object_refs are drawn as edges, and readable labels for unnamed impacts.
+// References the visualizer's own list (embeddedRelationships in stix2viz.js) leaves out, by object
+// type: [property path, label, direction]. true points the edge from the object holding the reference
+// to the object it names; false points it the other way. Left out on purpose: created_by_ref (the
+// visualizer has it switched off) and report object_refs (a checkbox, see diagramConfig).
+const EXTRA_REFERENCES = {
+  'email-message': [['body_multipart.body_raw_ref', 'body-of', false]],
+  event: [
+    ['next_events_refs', 'next_event', true],
+    ['changed_objects.initial_ref', 'changed_by', false],
+    ['changed_objects.result_ref', 'resulted_in', true],
+  ],
+  file: [['extensions.archive-ext.contains_refs', 'contains', true]],
+  impact: [
+    ['superseded_by_ref', 'superseded_by', true],
+    ['sub_impact_refs', 'has_sub_impact', true],
+  ],
+  'ipv4-addr': [['belongs_to_refs', 'belongs-to', true]],
+  'ipv6-addr': [['belongs_to_refs', 'belongs-to', true]],
+  malware: [['operating_system_refs', 'runs-on', true]],
+  'malware-analysis': [
+    ['sample_ref', 'sample-of', false],
+    ['host_vm_ref', 'hosted-on', true],
+    ['operating_system_ref', 'ran-on', true],
+    ['installed_software_refs', 'had-installed', true],
+  ],
+  'network-traffic': [['extensions.http-request-ext.message_body_data_ref', 'message-body-of', false]],
+  process: [
+    ['child_refs', 'parent-of', true],
+    ['extensions.windows-service-ext.service_dll_refs', 'service-dll-of', false],
+  ],
+  task: [
+    ['next_tasks_refs', 'next_task', true],
+    ['changed_objects.initial_ref', 'changed_by', false],
+    ['changed_objects.result_ref', 'resulted_in', true],
+  ],
+};
+
+// Visualizer settings for one drawing: where the icons are, the impact icon's file name, the extra
+// references to draw, whether report object_refs are drawn as edges, and readable labels for unnamed
+// impacts.
 function diagramConfig(objects, showReportRefs) {
   const iconDir = document.querySelector('script[src*="stix2viz.js"]').src.replace(/\/stix2viz\.js.*$/, '/icons');
   const config = {
@@ -21,6 +59,9 @@ function diagramConfig(objects, showReportRefs) {
     impact: { displayIcon: 'stix2_impact_icon_tiny_round_v1.PNG' },
     userLabels: {},
   };
+  for (const [type, references] of Object.entries(EXTRA_REFERENCES)) {
+    config[type] = { ...config[type], embeddedRelationships: references };
+  }
   if (showReportRefs) {
     // the visualizer leaves report object_refs out by default because they connect to everything
     config.report = { embeddedRelationships: [['object_refs', 'lists', true]] };
