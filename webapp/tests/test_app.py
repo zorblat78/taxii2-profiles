@@ -109,10 +109,12 @@ def test_samples_and_page(client):
 
 def test_diagram_assets_are_served(client):
     page = client.get('/').data.decode()
-    assets = ['stix2viz/vis-network.min.js', 'stix2viz-define.js', 'stix2viz/stix2viz.js', 'diagram.js']
+    assets = ['stix2viz/vis-network.min.js', 'stix2viz-define.js', 'stix2viz/stix2viz.js', 'hulls.js',
+              'diagram.js']
     positions = [page.index('/static/' + a) for a in assets]
     assert positions == sorted(positions), 'scripts must load in this order'
     assert page.index('/static/diagram.js') < page.index('/static/app.js')
+    assert 'id="diagram-hulls"' in page and 'id="wizard-diagram-hulls"' in page
     assert 'id="diagram"' in page and 'cti-stix-visualization' in page
     for path in assets + ['stix2viz/icons/stix2_incident_icon_tiny_round_v1.png',
                           'stix2viz/icons/stix2_impact_icon_tiny_round_v1.PNG',

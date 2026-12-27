@@ -21,14 +21,23 @@ const wiz = {
   seq: 0,
 };
 
-// A random seed for this wizard session. The server derives every generated id from it, so the
-// same answers give the same ids on every request.
+/**
+ * Make a random seed for this wizard session.
+ *
+ * The server derives every generated id from it, so the same answers give the same ids on every request.
+ *
+ * @returns {string} The seed.
+ */
 function newSeed() {
   return (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
 }
 
-// The body of every /api/build/* request: the profile, the uploaded submission, all answers so far,
-// and the seed and timestamp that keep generated ids and times stable.
+/**
+ * Make the body of every /api/build/* request: the profile, the uploaded submission, all answers so far, and
+ * the seed and timestamp that keep generated ids and times stable.
+ *
+ * @returns {Object} The body.
+ */
 function buildPayload() {
   return {
     profile: wiz.profile, document: wiz.document, answers: wiz.answers,
@@ -36,8 +45,13 @@ function buildPayload() {
   };
 }
 
-// Start the wizard for the chosen profile: empty (Build a submission) or on top of the submission
-// in the box (fromDocument, "Answer remaining questions"). Fetches the first plan and shows step 1.
+/**
+ * Start the wizard for the chosen profile: fetch the first plan and show step 1.
+ *
+ * @param {boolean} fromDocument True to build on the submission in the box ("Answer remaining questions"),
+ *   false to start empty ("Build a submission").
+ * @returns {Promise<void>} Resolves when the wizard is open, or the problem is shown.
+ */
 async function openWizard(fromDocument) {
   const profile = $('profile').value;
   const p = state.profiles[profile];
@@ -67,7 +81,11 @@ async function openWizard(fromDocument) {
   $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// keep the server's view of the steps, and take its defaults for anything not answered yet
+/**
+ * Keep the server's view of the steps, and take the answers it gives for them.
+ *
+ * @param {Object} plan The answer of /api/build/plan.
+ */
 function adoptPlan(plan) {
   wiz.steps = plan.steps;
   for (const step of wiz.steps) {
@@ -82,7 +100,9 @@ function adoptPlan(plan) {
   }
 }
 
-// Hide the wizard (its answers are kept until it is opened again, which starts afresh).
+/**
+ * Hide the wizard. Its answers are kept until it is opened again, which starts afresh.
+ */
 function closeWizard() {
   wiz.open = false;
   $('wizard').hidden = true;
@@ -90,7 +110,12 @@ function closeWizard() {
 
 // ---------------------------------------------------------------- progress
 
-// The short name of a step in the progress list (step titles shared by two types get the type).
+/**
+ * Name a step for the progress list. Step titles shared by several steps get the object type added.
+ *
+ * @param {Object} step The step, from the plan.
+ * @returns {string} The short name.
+ */
 function stepName(step) {
   if (step.kind === 'marking') return 'Marking';
   if (step.kind === 'fix') return 'Uploaded ' + step.type;
@@ -99,8 +124,11 @@ function stepName(step) {
   return same ? `${step.title} (${step.type})` : step.title;
 }
 
-// Draw the numbered progress list. Earlier steps can always be revisited; later ones only when the
-// current step is complete.
+/**
+ * Draw the numbered progress list.
+ *
+ * Earlier steps can always be revisited; later ones only when the current step is complete.
+ */
 function showProgress() {
   const list = $('wizard-progress');
   list.replaceChildren();
@@ -112,18 +140,32 @@ function showProgress() {
   });
 }
 
-// moving between steps never calls the server to build: only Check submission on the review does
+/**
+ * Move to another step. Going forward is refused, with the empty fields marked, while the current step is
+ * incomplete.
+ *
+ * Moving never calls the server to build: only Check submission on the review does.
+ *
+ * @param {number} i The index of the step; the number of steps means the review.
+ */
 function goTo(i) {
   if (i > wiz.index && !stepComplete(wiz.index, true)) return;
   wiz.index = Math.max(0, Math.min(i, wiz.steps.length));
   showStep();
 }
 
-// the answers have changed since the last check (or there was none)
+/**
+ * Check whether the answers have changed since the last check.
+ *
+ * @returns {boolean} True if they have changed, or if there was no check yet.
+ */
 function outOfDate() {
   return !wiz.last || JSON.stringify(buildPayload()) !== wiz.lastKey;
 }
 
+/**
+ * Replace the wizard's diagram with a hint on how to get one.
+ */
 function clearDiagram() {
   $('wizard-diagram').replaceChildren(el('p', { class: 'hint diagram-empty' },
     'The diagram of your submission appears here when you press Check submission on the review.'));
@@ -131,7 +173,9 @@ function clearDiagram() {
 
 // ---------------------------------------------------------------- one step
 
-// Draw the current step (or the review after the last one) in the wizard box.
+/**
+ * Draw the current step, or the review after the last one, in the wizard box.
+ */
 function showStep() {
   showProgress();
   $('wizard-error').hidden = true;
@@ -148,15 +192,25 @@ function showStep() {
   else if (step.kind === 'fix') fixStep(box, step);
 }
 
-// A step for one rule: the uploaded objects that already count toward it (folded, editable), one
-// fieldset per new object, and Add/Remove buttons within the rule's and the type's limits. New
-// objects below the number the rule needs (step.need) cannot be removed.
+/**
+ * Draw a step for one rule: the uploaded objects that already count toward it (folded, editable), one
+ * fieldset per new object, and Add/Remove buttons within the rule's and the type's limits.
+ *
+ * @param {HTMLElement} box The element to draw it in.
+ * @param {Object} step The step, from the plan.
+ */
 function slotStep(box, step) {
   if (step.existing.length) {
     box.append(el('p', { class: 'existing' }, 'Already in your submission. Open one to see or change its answers:'));
     step.existing.forEach((e) => box.append(existingObject(step, e)));
   }
   const list = wiz.answers.instances[step.key];
+  /**
+   * Check whether a new object can be removed. Those below the number the rule needs cannot.
+   *
+   * @param {number} i The position of the object in the step's list.
+   * @returns {boolean} True if it can be removed.
+   */
   const canRemove = (i) => i >= step.need;
   list.forEach((values, i) => {
     const name = step.role === 'author' && i === 0 ? 'You' : (list.length + step.existing.length > 1 || i > 0 ? `${step.name} ${i + 1}` : step.name);
@@ -188,8 +242,15 @@ function slotStep(box, step) {
   }
 }
 
-// an uploaded object of this step: its answers, folded away until opened. Only the answers the
-// person changes are sent (answers.edits), and the object keeps everything else it has.
+/**
+ * Create the view of an uploaded object of a step: its answers, folded away until opened.
+ *
+ * Only the answers the person changes are sent (answers.edits), and the object keeps everything else it has.
+ *
+ * @param {Object} step The step the object belongs to.
+ * @param {Object} e The object's entry in step.existing: its id, label and values.
+ * @returns {HTMLElement} The view.
+ */
 function existingObject(step, e) {
   const edited = wiz.answers.edits[e.id] || {};
   const values = { ...e.values, ...edited };
@@ -213,22 +274,37 @@ function existingObject(step, e) {
   return set;
 }
 
-// object_limits for a type: objects of it planned so far (uploaded ones and every step's answers)
+/**
+ * Count the objects of a type planned so far: uploaded ones and every step's answers. Used for
+ * object_limits.
+ *
+ * @param {string} type The STIX object type.
+ * @returns {number} The count; 0 if no step asks for the type.
+ */
 function typeCount(type) {
   const steps = wiz.steps.filter((s) => s.kind === 'slot' && s.type === type);
   if (!steps.length) return 0;
   return steps[0].type_existing + steps.reduce((n, s) => n + (wiz.answers.instances[s.key] || []).length, 0);
 }
 
-// how many more objects of the type the profile allows (Infinity when it sets no max_count)
+/**
+ * Work out how many more objects of a type the profile allows.
+ *
+ * @param {string} type The STIX object type.
+ * @returns {number} The number left, or Infinity when the profile sets no max_count.
+ */
 function typeRoom(type) {
   const step = wiz.steps.find((s) => s.kind === 'slot' && s.type === type);
   if (!step || step.type_max === null || step.type_max === undefined) return Infinity;
   return step.type_max - typeCount(type);
 }
 
-// The starting answers for a new object: each field's default (timestamps: the wizard's timestamp).
-// Optional questions without a default start unanswered.
+/**
+ * Make the starting answers for a new object: each field's default, or the wizard's timestamp for a time.
+ *
+ * @param {Object[]} fields The fields of the step.
+ * @returns {Object} The answers, by field path.
+ */
 function defaults(fields) {
   const values = {};
   fields.forEach((f) => {
@@ -239,15 +315,26 @@ function defaults(fields) {
   return values;
 }
 
-// nothing but default or empty values
-// True when an object's answers are still only defaults or empty, so a new plan may replace them.
+/**
+ * Check whether an object's answers are still only defaults or empty, so a new plan may replace them.
+ * Timestamps are not looked at.
+ *
+ * @param {Object[]} fields The fields of the step.
+ * @param {Object} values The answers, by field path.
+ * @returns {boolean} True if nothing else was filled in.
+ */
 function untouched(fields, values) {
   const d = defaults(fields);
   return Object.entries(values).every(([k, v]) => v === null || v === undefined || v === ''
     || JSON.stringify(v) === JSON.stringify(d[k]) || (fields.find((f) => f.path === k) || {}).kind === 'timestamp');
 }
 
-// The TLP marking step: one radio button per marking.
+/**
+ * Draw the TLP marking step: one radio button per marking.
+ *
+ * @param {HTMLElement} box The element to draw it in.
+ * @param {Object} step The step, from the plan.
+ */
 function markingStep(box, step) {
   const group = el('div', { class: 'checks' });
   step.options.forEach((o) => {
@@ -259,9 +346,15 @@ function markingStep(box, step) {
   box.append(group);
 }
 
-// A step for an uploaded object that matches no rule: pick the rule it is meant to match (which
-// asks the server for a new plan), then answer what it is missing; its other answers are shown
-// with their current values and can be changed too.
+/**
+ * Draw a step for an uploaded object that matches no rule.
+ *
+ * The person picks the rule it is meant to match, which asks the server for a new plan, then answers what it
+ * is missing. Its other answers are shown with their current values and can be changed too.
+ *
+ * @param {HTMLElement} box The element to draw it in.
+ * @param {Object} step The step, from the plan.
+ */
 function fixStep(box, step) {
   const select = el('select', {});
   select.append(el('option', { value: '' }, 'Leave it as it is'));
@@ -292,7 +385,11 @@ function fixStep(box, step) {
   }
 }
 
-// a new plan when an answer changes which questions are asked
+/**
+ * Ask the server for a new plan, when an answer changes which questions are asked, and show the step again.
+ *
+ * @returns {Promise<void>} Resolves when the new plan is shown.
+ */
 async function replan() {
   // slots nobody has typed in yet are planned afresh (an uploaded object may now cover them)
   for (const step of wiz.steps) {
@@ -317,12 +414,23 @@ async function replan() {
 
 // ---------------------------------------------------------------- fields
 
-// One question: a label, an input suited to the field's kind (see webapp/stixschema.py for the
-// kinds), its help text, and hidden while its `when` condition does not hold. Every change is
-// written to values[f.path] and onChange() is called.
+/**
+ * Create one question: a label, an input suited to the field's kind (see webapp/stixschema.py for the kinds)
+ * and its help text. It is hidden while its `when` condition does not hold.
+ *
+ * @param {Object} f The field, from the plan.
+ * @param {Object} values The answers of the object, by field path; every change is written to them.
+ * @param {function(): void} [onChange] Called after every change.
+ * @returns {HTMLElement} The question.
+ */
 function fieldInput(f, values, onChange = () => {}) {
   const id = 'f-' + Math.random().toString(36).slice(2);
   const row = el('div', { class: 'field', 'data-path': f.path });
+  /**
+   * Store a new answer and clear the question's "missing" mark.
+   *
+   * @param {*} v The answer.
+   */
   const set = (v) => { values[f.path] = v; row.classList.remove('missing'); onChange(); };
   let input;
   const v = values[f.path];
@@ -351,6 +459,11 @@ function fieldInput(f, values, onChange = () => {}) {
       input.append(el('label', {}, box, ' ' + o));
     });
     const extra = el('input', { type: 'text', placeholder: 'Other values, separated by commas' });
+    /**
+     * Read the values typed in the "Other values" box.
+     *
+     * @returns {string[]} The values; empty if the field does not allow others.
+     */
     const other = () => (f.allow_other ? extra.value.split(',').map((x) => x.trim()).filter(Boolean) : []);
     if (f.allow_other) {
       withSuggestions(extra, { suggestions: (f.suggestions || []).filter((x) => !f.options.includes(x)) }, row, id);
@@ -363,11 +476,17 @@ function fieldInput(f, values, onChange = () => {}) {
     input = el('div', { id });
     const items = Array.isArray(v) ? [...v] : [];
     const chips = el('div', { class: 'chips' });
+    /**
+     * Draw the values of the list, each with a button that removes it.
+     */
     const showChips = () => {
       chips.replaceChildren(...items.map((x, n) => el('span', { class: 'chip' }, x,
         el('button', { type: 'button', title: 'Remove', onclick: () => { items.splice(n, 1); showChips(); set([...items]); } }, '×'))));
     };
     const entry = el('input', { type: 'text', placeholder: f.suggestions && f.suggestions.length ? 'Type or pick a value' : 'Type a value' });
+    /**
+     * Add the typed value to the list, unless it is empty or already there, and clear the box.
+     */
     const add = () => {
       const x = entry.value.trim();
       if (x && !items.includes(x)) { items.push(x); showChips(); set([...items]); }
@@ -435,10 +554,26 @@ function fieldInput(f, values, onChange = () => {}) {
   return row;
 }
 
-// a number with a named scale (scale_mappings): a choice of the scale's entries, never a typed
-// number. Choosing an entry gives its default_value; an entry with no value (such as "Not
-// Specified") leaves the property out, so for a property STIX requires it is shown but not offered.
+/**
+ * Create the input for a number with a named scale (scale_mappings): a choice of the scale's entries, never
+ * a typed number.
+ *
+ * Choosing an entry gives its default_value. An entry with no value (such as "Not Specified") leaves the
+ * property out, so for a property STIX requires it is shown but not offered.
+ *
+ * @param {string} id The id for the input.
+ * @param {Object} f The field, from the plan.
+ * @param {?number} v The current answer.
+ * @param {function(?number): void} set Called with the new answer.
+ * @returns {HTMLElement} The input, with the chosen entry's description under it.
+ */
 function scaleInput(id, f, v, set) {
+  /**
+   * Check whether a scale entry has no value.
+   *
+   * @param {Object} e The entry.
+   * @returns {boolean} True if it has none.
+   */
   const empty = (e) => e.default_value === null || e.default_value === undefined;
   const blank = f.scale.findIndex(empty);
   const select = el('select', { id });
@@ -452,11 +587,21 @@ function scaleInput(id, f, v, set) {
     select.append(option);
   });
   const note = el('div', { class: 'hint scale-note' });
-  // the entry for a value: the one whose min_value-max_value range holds it
+  /**
+   * Find the scale entry for a value: the one whose min_value to max_value range holds it.
+   *
+   * @param {?number} value The value.
+   * @returns {number} The index of the entry, or -1 if there is none.
+   */
   const entryFor = (value) => {
     if (value === null || value === undefined || value === '') return f.required === false ? blank : -1;
     return f.scale.findIndex((e) => !empty(e) && Number(value) >= e.min_value && Number(value) <= e.max_value);
   };
+  /**
+   * Select a scale entry and show its description.
+   *
+   * @param {number} n The index of the entry, or -1 for none.
+   */
   const show = (n) => {
     select.value = n >= 0 ? String(n) : '';
     note.textContent = n >= 0 ? (f.scale[n].description || '') : '';
@@ -482,28 +627,77 @@ const FIDELITY_PICKER = {
   year: { type: 'number', min: '1', max: '9999', step: '1', placeholder: 'Year' },
 };
 
-// A Date as a STIX timestamp. With a fidelity, the parts finer than it are zeroed (month and day
-// become 01), so the value carries no more precision than it claims.
+/**
+ * Write a date as a STIX timestamp.
+ *
+ * With a fidelity, the parts finer than it are zeroed (month and day become 01), so the value carries no
+ * more precision than it claims.
+ *
+ * @param {Date} d The date.
+ * @param {string} [fidelity] The precision, a key of FIDELITY_PICKER.
+ * @returns {string} The timestamp, in UTC.
+ */
 function stixTime(d, fidelity) {
+  /**
+   * Write a number with leading zeros.
+   *
+   * @param {number} n The number.
+   * @param {number} [w] The width to fill.
+   * @returns {string} The padded number.
+   */
   const pad = (n, w = 2) => String(n).padStart(w, '0');
   if (!fidelity) return d.toISOString();
   const u = { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(),
     mi: d.getUTCMinutes(), s: d.getUTCSeconds() };
   const order = ['year', 'month', 'day', 'hour', 'minute', 'second'];
   const keep = order.indexOf(fidelity);
+  /**
+   * Choose between a part of the date and its empty value, depending on the fidelity.
+   *
+   * @param {number} i The position of the part in order.
+   * @param {number} value The part of the date.
+   * @param {number} empty What to use when the part is finer than the fidelity.
+   * @returns {number} The value to write.
+   */
   const part = (i, value, empty) => (keep >= i ? value : empty);
   return `${pad(u.y, 4)}-${pad(part(1, u.mo, 1))}-${pad(part(2, u.d, 1))}T${pad(part(3, u.h, 0))}:`
     + `${pad(part(4, u.mi, 0))}:${pad(part(5, u.s, 0))}Z`;
 }
 
-// A timestamp question: a text box (the STIX value), a date/time picker kept in step with it, and a
-// Now button. fidelityOf() reads the object's matching *_fidelity answer, which decides the picker.
+/**
+ * Create the input for a timestamp: a text box (the STIX value), a date/time picker kept in step with it,
+ * and a Now button.
+ *
+ * @param {string} id The id for the text box.
+ * @param {?string} v The current answer.
+ * @param {function(string): void} set Called with the new answer.
+ * @param {function(): (string|undefined)} [fidelityOf] Reads the object's matching *_fidelity answer, which
+ *   decides the picker.
+ * @returns {HTMLElement} The input. Its refresh() rebuilds the picker after the fidelity changes.
+ */
 function timestampInput(id, v, set, fidelityOf = () => undefined) {
+  /**
+   * Write a number with leading zeros.
+   *
+   * @param {number} n The number.
+   * @param {number} [w] The width to fill.
+   * @returns {string} The padded number.
+   */
   const pad = (n, w = 2) => String(n).padStart(w, '0');
   const text = el('input', { id, type: 'text', placeholder: 'YYYY-MM-DDTHH:MM:SS.sssZ' });
   let picker = null;
   const box = el('div', { class: 'timestamp' }, text);
+  /**
+   * Read the current fidelity.
+   *
+   * @returns {string|undefined} The fidelity, or undefined if there is none or it has no picker.
+   */
   const fidelity = () => (FIDELITY_PICKER[fidelityOf()] ? fidelityOf() : undefined);
+  /**
+   * Show a timestamp in the picker, or empty the picker if it is not a valid one.
+   *
+   * @param {string} value The timestamp.
+   */
   const toPicker = (value) => {
     const d = new Date(value);
     if (!value || Number.isNaN(d.getTime())) { picker.value = ''; return; }
@@ -517,6 +711,11 @@ function timestampInput(id, v, set, fidelityOf = () => undefined) {
       picker.value = `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${min}${sec}`;
     }
   };
+  /**
+   * Read the date chosen in the picker.
+   *
+   * @returns {?Date} The date, or null if none is chosen or it is not valid.
+   */
   const fromPicker = () => {
     const f = fidelity();
     const x = picker.value;
@@ -529,8 +728,15 @@ function timestampInput(id, v, set, fidelityOf = () => undefined) {
     const d = new Date(x);  // no zone given: read as local time
     return Number.isNaN(d.getTime()) ? null : d;
   };
+  /**
+   * Take a timestamp as the answer, and show it in the text box and the picker.
+   *
+   * @param {string} value The timestamp.
+   */
   const use = (value) => { text.value = value; toPicker(value); set(value); };
-  // build (or rebuild, when the fidelity changes) the picker, and trim the value to the fidelity
+  /**
+   * Build the picker, or rebuild it when the fidelity changes, and trim the value to the fidelity.
+   */
   box.refresh = () => {
     const f = fidelity();
     const spec = FIDELITY_PICKER[f] || FIDELITY_PICKER.second;
@@ -554,7 +760,14 @@ function timestampInput(id, v, set, fidelityOf = () => undefined) {
   return box;
 }
 
-// an open vocabulary: offer its values as an optional dropdown, while any other value can be typed
+/**
+ * Offer the values of an open vocabulary as an optional dropdown, while any other value can be typed.
+ *
+ * @param {HTMLElement} input The text input.
+ * @param {Object} f The field; nothing happens if it has no suggestions.
+ * @param {HTMLElement} row The question's element, which the list of values is added to.
+ * @param {string} id The id of the input, used to name the list.
+ */
 function withSuggestions(input, f, row, id) {
   if (!f.suggestions || !f.suggestions.length) return;
   const listId = id + '-list';
@@ -563,12 +776,23 @@ function withSuggestions(input, f, row, id) {
   row.append(el('datalist', { id: listId }, f.suggestions.map((s) => el('option', { value: s }))));
 }
 
-// True if a field applies: it has no `when`, or the answer it depends on has the given value.
+/**
+ * Check whether a field applies: it has no `when`, or the answer it depends on has the given value.
+ *
+ * @param {Object} f The field, from the plan.
+ * @param {Object} values The answers of the object, by field path.
+ * @returns {boolean} True if the field applies.
+ */
 function whenHolds(f, values) {
   return !f.when || values[f.when.path] === f.when.value;
 }
 
-// Show or hide a container's conditional fields after an answer they depend on changed.
+/**
+ * Show or hide a container's conditional fields after an answer they depend on changed.
+ *
+ * @param {?HTMLElement} container The element holding the questions; nothing happens without one.
+ * @param {Object} values The answers of the object, by field path.
+ */
 function refreshWhen(container, values) {
   if (!container) return;
   container.querySelectorAll('.field[data-when]').forEach((row) => {
@@ -577,8 +801,15 @@ function refreshWhen(container, values) {
   });
 }
 
-// True if a required field has no answer. A checkbox always has one (false); a list of objects
-// needs every value asked inside it.
+/**
+ * Check whether a field has no answer.
+ *
+ * A checkbox always has one (false). A list of objects needs every value asked inside it.
+ *
+ * @param {Object} f The field, from the plan.
+ * @param {*} v The answer.
+ * @returns {boolean} True if there is no answer.
+ */
 function emptyValue(f, v) {
   if (f.kind === 'boolean') return false;
   if (f.kind === 'objects') {
@@ -587,11 +818,25 @@ function emptyValue(f, v) {
   return v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
 }
 
-// every required field of the step is filled in (marks the empty ones when show is true)
+/**
+ * Check whether a step is complete: every required field is filled in, and the number of objects is within
+ * the type's limits.
+ *
+ * @param {number} i The index of the step.
+ * @param {boolean} [show] Whether to mark the empty fields and show a message.
+ * @returns {boolean} True if it is complete. The review always is.
+ */
 function stepComplete(i, show = false) {
   const step = wiz.steps[i];
   if (!step) return true;
   let ok = true;
+  /**
+   * Check the required fields of one object, and set ok to false if any is empty.
+   *
+   * @param {Object[]} fields The fields to check.
+   * @param {Object} values The answers of the object, by field path.
+   * @param {?HTMLElement} root The element whose empty questions to mark, or null to mark none.
+   */
   const check = (fields, values, root) => fields.forEach((f) => {
     if (!f.required || !whenHolds(f, values)) return;
     if (emptyValue(f, values[f.path])) {
@@ -642,9 +887,15 @@ function stepComplete(i, show = false) {
 
 // ---------------------------------------------------------------- generate and review
 
-// Build and check the submission from the current answers (/api/build/generate), then show the
-// review and the diagram. Errors marked supply_as_stix are not highlighted: the questions do not
-// cover them. wiz.seq drops answers to older requests.
+/**
+ * Build and check the submission from the current answers (/api/build/generate), then show the review and
+ * the diagram.
+ *
+ * Errors marked supply_as_stix are not highlighted, because the questions do not cover them. wiz.seq drops
+ * answers to older requests.
+ *
+ * @returns {Promise<void>} Resolves when the result is shown or dropped.
+ */
 async function checkSubmission() {
   const seq = ++wiz.seq;
   const payload = buildPayload();
@@ -666,9 +917,15 @@ async function checkSubmission() {
   if (wiz.index >= wiz.steps.length) showStep();
 }
 
-// The review step: the Check submission button, unanswered steps, problems with the answers, link
-// questions, the check result (split into problems with the answers and content to supply as STIX),
-// every change with its diff, and Use this submission / Download (only for an up-to-date result).
+/**
+ * Draw the review step.
+ *
+ * It has the Check submission button, unanswered steps, problems with the answers, link questions, the check
+ * result (split into problems with the answers and content to supply as STIX), every change with its diff,
+ * and Use this submission / Download (only for an up-to-date result).
+ *
+ * @param {HTMLElement} box The element to draw it in.
+ */
 function showReview(box) {
   box.append(el('h3', {}, 'Review'));
   const stale = outOfDate();
@@ -730,13 +987,29 @@ function showReview(box) {
   box.append(el('div', { class: 'controls' }, use, save));
 }
 
-// The link questions the server asked (which object a reference or relationship should point at),
-// grouped. Groups whose questions share the same choices get a "Set all to…" list, and changing
-// one answer offers to use it for the rest of the group. Answers are used at the next check.
+/**
+ * Draw the link questions the server asked (which object a reference or relationship should point at), in
+ * groups.
+ *
+ * Groups whose questions share the same choices get a "Set all to…" list, and changing one answer offers to
+ * use it for the rest of the group. Answers are used at the next check.
+ *
+ * @param {HTMLElement} box The element to draw them in.
+ * @param {Object[]} links The questions, from the answer of /api/build/generate.
+ */
 function linkQuestions(box, links) {
   const apply = el('p', { class: 'hint', hidden: '' }, 'Press Check submission to use these link choices.');
+  /**
+   * Show the hint that the new choices need another check.
+   */
   const changed = () => { apply.hidden = false; };
   const selects = {};  // question key -> its select, so bulk choices show at once
+  /**
+   * Store the answer to a link question and show it in the question's list.
+   *
+   * @param {Object} q The question.
+   * @param {string} value The chosen object.
+   */
   const choose = (q, value) => {
     wiz.answers.links[q.key] = value;
     if (selects[q.key]) selects[q.key].value = value;
@@ -793,7 +1066,12 @@ function linkQuestions(box, links) {
   box.append(apply);
 }
 
-// Put the built submission in the checker's submission box (undoable) and show its check result.
+/**
+ * Put the built submission in the checker's submission box (undoable) and show its check result.
+ *
+ * @param {string} text The submission.
+ * @param {Object} result Its check result.
+ */
 function useResult(text, result) {
   state.history.push($('document').value);
   $('document').value = text;
@@ -805,7 +1083,11 @@ function useResult(text, result) {
   render(result);
 }
 
-// after a check: offer the questions the uploaded submission has not answered yet
+/**
+ * Offer the questions the uploaded submission has not answered yet, after a check.
+ *
+ * @param {Object} result The check result, as given to render.
+ */
 function offerQuestions(result) {
   const p = state.profiles[$('profile').value];
   if (!p || !p.has_questions || !['pass', 'fail'].includes(result.status)) return;
@@ -816,7 +1098,9 @@ function offerQuestions(result) {
 
 // ---------------------------------------------------------------- wiring
 
-// Show "Build a submission" only for profiles that have questions.
+/**
+ * Show "Build a submission" only for profiles that have questions.
+ */
 function updateBuildButton() {
   const p = state.profiles[$('profile').value];
   $('build-new').hidden = !(p && p.has_questions);

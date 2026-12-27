@@ -41,6 +41,7 @@ button:disabled { opacity: .5; cursor: default; }
 .diagram-box > summary { cursor: pointer; }
 .diagram-box > summary h2 { display: inline; }
 .diagram-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0; }
+.hull-choices { display: flex; gap: 10px; flex-wrap: wrap; }
 #diagram { height: 520px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .credit { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
 .credit a { color: var(--muted); }

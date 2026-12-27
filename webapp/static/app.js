@@ -2,7 +2,12 @@
 // All text from the server or the user's files is inserted with textContent, never as HTML.
 'use strict';
 
-// Shorthand for document.getElementById.
+/**
+ * Shorthand for document.getElementById.
+ *
+ * @param {string} id The id of the element.
+ * @returns {?HTMLElement} The element, or null if there is none.
+ */
 const $ = (id) => document.getElementById(id);
 
 // Headings shown on error cards, one per validator error_type (unknown types show the raw name).
@@ -33,8 +38,17 @@ const state = {
   profiles: {},       // name -> profile summary from /api/profiles
 };
 
-// Create an element: el('a', {href, class, onclick}, child, ...). Children may be strings (added as
-// text, never parsed as HTML), elements, arrays of either, or null/false (skipped).
+/**
+ * Create an element: el('a', {href, class, onclick}, child, ...).
+ *
+ * Strings are added as text, never parsed as HTML.
+ *
+ * @param {string} tag The tag name.
+ * @param {Object} [attrs] The attributes; undefined and null ones are skipped, and onclick is a function.
+ * @param {...(string|Node|Array|null|undefined|false)} children The contents: strings, elements, or arrays
+ *   of either. Null, undefined and false are skipped.
+ * @returns {HTMLElement} The new element.
+ */
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -50,7 +64,13 @@ function el(tag, attrs = {}, ...children) {
 }
 
 
-// POST payload as JSON to url and return the parsed JSON answer (errors come back as JSON too).
+/**
+ * POST a payload as JSON and read the JSON answer. Errors come back as JSON too.
+ *
+ * @param {string} url The address to send it to.
+ * @param {Object} payload What to send.
+ * @returns {Promise<Object>} The parsed answer.
+ */
 async function post(url, payload) {
   const res = await fetch(url, {
     method: 'POST',
@@ -62,8 +82,14 @@ async function post(url, payload) {
 
 // ---------------------------------------------------------------- inputs
 
-// When a file is chosen in input, put its text into the textarea target. For the submission
-// (isDocument) also remember its name for downloads and forget the undo history.
+/**
+ * Put the text of each file chosen in a file input into a text box.
+ *
+ * @param {HTMLInputElement} input The file input.
+ * @param {string} target The id of the text box.
+ * @param {boolean} isDocument True for the submission: also remember the file's name for downloads and
+ *   forget the undo history.
+ */
 function readFile(input, target, isDocument) {
   input.addEventListener('change', () => {
     const file = input.files[0];
@@ -76,21 +102,32 @@ function readFile(input, target, isDocument) {
   });
 }
 
-// A new submission was loaded: there is nothing to undo and nothing changed to download.
+/**
+ * Forget the undo history, because a new submission was loaded: there is nothing to undo and no change to
+ * download.
+ */
 function resetHistory() {
   state.history = [];
   state.modified = false;
   updateButtons();
 }
 
-// Show Undo only when there is something to undo, and Download only after a fix was applied.
+/**
+ * Show Undo only when there is something to undo, and Download only after a fix was applied.
+ */
 function updateButtons() {
   $('undo').hidden = state.history.length === 0;
   $('download').hidden = !state.modified;
 }
 
-// Fill the profile list from /api/profiles. Invalid profiles are listed but disabled, with the
-// reason as a tooltip; if only one profile is usable it is selected.
+/**
+ * Fill the profile list from /api/profiles.
+ *
+ * Invalid profiles are listed but disabled, with the reason as a tooltip. If only one profile is usable it
+ * is selected.
+ *
+ * @returns {Promise<void>} Resolves when the list is filled.
+ */
 async function loadProfiles() {
   const data = await (await fetch('/api/profiles')).json();
   const select = $('profile');
@@ -111,7 +148,9 @@ async function loadProfiles() {
     (bad ? `; ${bad} could not be used (hover for why)` : '');
 }
 
-// Show the chosen profile's description and question_order warnings under the list.
+/**
+ * Show the chosen profile's description and question_order warnings under the list.
+ */
 function showDescription() {
   const p = state.profiles[$('profile').value];
   const box = $('profile-description');
@@ -122,7 +161,9 @@ function showDescription() {
   $('profile-download').disabled = !p;
 }
 
-// Download the chosen profile's file, as it is on the server.
+/**
+ * Download the chosen profile's file, as it is on the server.
+ */
 function downloadProfile() {
   const name = $('profile').value;
   if (!name) return;
@@ -132,14 +173,22 @@ function downloadProfile() {
   a.remove();
 }
 
-// Fill the sample submission list from /api/examples (hidden when there are none).
+/**
+ * Fill the sample submission list from /api/examples. It is hidden when there are none.
+ *
+ * @returns {Promise<void>} Resolves when the list is filled.
+ */
 async function loadExamples() {
   const names = await (await fetch('/api/examples')).json();
   names.forEach((n) => $('example').appendChild(el('option', { value: n }, n)));
   $('example').hidden = names.length === 0;
 }
 
-// Load the chosen sample into the submission box and check it if a profile is chosen.
+/**
+ * Load the chosen sample into the submission box, and check it if a profile is chosen.
+ *
+ * @returns {Promise<void>} Resolves when the sample is loaded; the check may still be running.
+ */
 async function pickExample() {
   const name = $('example').value;
   if (!name) return;
@@ -152,8 +201,13 @@ async function pickExample() {
 
 // ---------------------------------------------------------------- checking
 
-// Validate the submission against the chosen profile and show the result. checkSeq makes sure
-// that if checks overlap, only the answer to the latest one is shown.
+/**
+ * Validate the submission against the chosen profile and show the result.
+ *
+ * state.checkSeq makes sure that if checks overlap, only the answer to the latest one is shown.
+ *
+ * @returns {Promise<void>} Resolves when the check is finished.
+ */
 async function check() {
   if (!$('profile').value) {
     render({ status: 'request_error', messages: ['Choose a profile first.'] });
@@ -171,8 +225,11 @@ async function check() {
   }
 }
 
-// The objects in the submission box (envelope, bundle, list or single object); [] if it is not
-// valid JSON.
+/**
+ * Read the objects in the submission box, which can hold an envelope, bundle, list or single object.
+ *
+ * @returns {Object[]} The STIX objects; empty if the text is not valid JSON or holds none.
+ */
 function currentObjects() {
   try {
     const doc = JSON.parse($('document').value);
@@ -183,9 +240,14 @@ function currentObjects() {
   return [];
 }
 
-// Show a /api/validate result: the pass/fail banner, one card per error, the object list and the
-// diagram (objects the errors point at are highlighted in both). Also lets the guided builder
-// (builder.js, if loaded) offer its questions for the errors it can help with.
+/**
+ * Show a check result: the pass/fail banner, one card per error, the object list and the diagram.
+ *
+ * Objects the errors point at are highlighted in the list and the diagram. Also lets the guided builder
+ * (builder.js, if loaded) offer its questions for the errors it can help with.
+ *
+ * @param {Object} result The answer of /api/validate, or {status, messages} for a problem found on the page.
+ */
 function render(result) {
   $('result').hidden = false;
   const banner = $('banner');
@@ -228,12 +290,22 @@ function render(result) {
   if (typeof offerQuestions === 'function') offerQuestions(result);  // builder.js
 }
 
-// A link that scrolls to an object in the object list.
+/**
+ * Create a link that scrolls to an object in the object list.
+ *
+ * @param {string} id The id of the object.
+ * @returns {HTMLElement} The link.
+ */
 function idLink(id) {
   return el('a', { href: '#obj-' + id, class: 'id-link', onclick: (ev) => { ev.preventDefault(); showObject(id); } }, id);
 }
 
-// turn STIX ids inside a sentence into links to the object list
+/**
+ * Turn the STIX ids inside a sentence into links to the object list.
+ *
+ * @param {string} text The sentence.
+ * @returns {DocumentFragment} The sentence, with ids that are not in the submission shown as code instead.
+ */
 function linkify(text) {
   const frag = document.createDocumentFragment();
   const re = /[a-z][a-z0-9]*(?:-[a-z0-9]+)*--[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -248,13 +320,24 @@ function linkify(text) {
   return frag;
 }
 
-// A button that previews one suggested fix (a label and its operations, from the guidance).
+/**
+ * Create a button that previews one suggested fix.
+ *
+ * @param {{label: string, operations: Object[]}} fix The fix, from the guidance.
+ * @returns {HTMLElement} The button.
+ */
 function fixButton(fix) {
   return el('button', { class: 'fix', onclick: () => previewFix(fix.label, fix.operations) }, fix.label);
 }
 
-// The card for one error: its heading, the guidance (headline, lines, options with their fixes,
-// fix buttons) and, folded away, the validator's raw output. See webapp/guidance.py for the shape.
+/**
+ * Create the card for one error: its heading, the guidance (headline, lines, options with their fixes, fix
+ * buttons) and, folded away, the validator's raw output.
+ *
+ * @param {Object} err The error, with its guidance (see webapp/guidance.py for the shape).
+ * @param {number} index The position of the error, used in the card's id.
+ * @returns {HTMLElement} The card.
+ */
 function errorCard(err, index) {
   const g = err.guidance;
   const card = el('article', { class: 'error-card', id: 'err-' + index },
@@ -282,8 +365,12 @@ function errorCard(err, index) {
   return card;
 }
 
-// List every object of the submission, folded, with its JSON and an Edit button. Highlighted ids
-// (those the errors point at) are marked.
+/**
+ * List every object of the submission, folded, with its JSON and an Edit button.
+ *
+ * @param {Object[]} objects The STIX objects.
+ * @param {Set<string>} highlighted The ids to mark (the ids the errors point at).
+ */
 function renderObjects(objects, highlighted) {
   const box = $('objects');
   box.replaceChildren();
@@ -299,7 +386,11 @@ function renderObjects(objects, highlighted) {
   });
 }
 
-// Open an object in the list, scroll to it and briefly flash it.
+/**
+ * Open an object in the list, scroll to it and briefly flash it.
+ *
+ * @param {string} id The id of the object.
+ */
 function showObject(id) {
   const node = document.getElementById('obj-' + id);
   if (!node) return;
@@ -311,9 +402,17 @@ function showObject(id) {
 
 // ---------------------------------------------------------------- fixes
 
-// Ask the server to apply operations to a copy of the submission (/api/preview) and show the
-// result in the preview dialog: each changed object with notes and a diff, and what the check
-// says afterwards. Nothing changes until the user presses Apply (applyPending).
+/**
+ * Show what a fix would do in the preview dialog: each changed object with notes and a diff, and what the
+ * check says afterwards.
+ *
+ * The server applies the operations to a copy of the submission (/api/preview). Nothing changes until the
+ * user presses Apply (applyPending).
+ *
+ * @param {string} label The title of the dialog.
+ * @param {Object[]} operations The changes to make, as in the guidance's fixes.
+ * @returns {Promise<void>} Resolves when the dialog is open.
+ */
 async function previewFix(label, operations) {
   const response = await post('/api/preview', {
     profile: $('profile').value, document: $('document').value, operations,
@@ -350,7 +449,12 @@ async function previewFix(label, operations) {
   $('preview').showModal();
 }
 
-// A unified diff with added and removed lines coloured.
+/**
+ * Create a view of a unified diff, with added and removed lines coloured.
+ *
+ * @param {string} diff The diff.
+ * @returns {HTMLElement} The view.
+ */
 function diffView(diff) {
   const pre = el('pre', { class: 'diff' });
   diff.split('\n').forEach((line) => {
@@ -361,9 +465,10 @@ function diffView(diff) {
   return pre;
 }
 
-// Apply the previewed fix: keep the old text for Undo, put the changed submission in the box and
-// show the check result the preview already has (no new request). checkSeq++ discards any check
-// still in flight for the old text.
+/**
+ * Apply the previewed fix: keep the old text for Undo, put the changed submission in the box and show the
+ * check result the preview already has, without a new request.
+ */
 function applyPending() {
   const p = state.pending;
   if (!p || p.response.status !== 'ok') return;
@@ -376,7 +481,12 @@ function applyPending() {
   render(p.response.result);
 }
 
-// Save text as a JSON file in the browser.
+/**
+ * Save text as a JSON file in the browser.
+ *
+ * @param {string} text The contents of the file.
+ * @param {string} name The name of the file.
+ */
 function download(text, name) {
   const blob = new Blob([text], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: name });
@@ -385,12 +495,20 @@ function download(text, name) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
 }
 
-// The download name: the loaded file's name with -fixed added.
+/**
+ * Make the download name: the loaded file's name with -fixed added.
+ *
+ * @returns {string} The file name.
+ */
 function fixedName() {
   return state.fileName.replace(/(\.json)?$/i, '-fixed.json');
 }
 
-// Open the dialog for editing one object's JSON by hand.
+/**
+ * Open the dialog for editing one object's JSON by hand.
+ *
+ * @param {string} id The id of the object. Nothing happens if it is not in the submission.
+ */
 function openEditor(id) {
   const obj = currentObjects().find((o) => o.id === id);
   if (!obj) return;
@@ -400,7 +518,9 @@ function openEditor(id) {
   $('editor').showModal();
 }
 
-// Preview the hand-edited object as a replace_object fix, like any other fix.
+/**
+ * Preview the hand-edited object as a replace_object fix, like any other fix.
+ */
 function previewEdit() {
   let obj;
   try { obj = JSON.parse($('editor-text').value); } catch (e) {

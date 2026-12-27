@@ -117,7 +117,12 @@ their STIX type icon, relationships and embedded references (for example an inci
 a sighting's sighting_of_ref) are arrows. Objects an error is about get a red ring, and
 relationships an error is about are drawn red. Clicking a node or relationship shows it in the
 object list. Reports' `object_refs` are hidden by default because a report usually lists
-everything; a checkbox shows them. The diagram is redrawn after every check and every applied fix.
+everything; a checkbox shows them. Reports, observed data and malware analyses can each be drawn
+as an outline (hull) around the objects they list (`object_refs`, or `analysis_sco_refs` for a
+malware analysis), in place of their node. Clicking inside an outline shows its object, dragging
+there moves everything it lists, and other lines to the object end at a dot on the outline. An
+object keeps its node if nothing it lists is drawn. `HULL_KINDS` in `static/diagram.js` sets the
+types and properties offered. The diagram is redrawn after every check and every applied fix.
 
 ## Building a submission from questions
 
@@ -277,6 +282,7 @@ STIX 2.1 requires for a new version. The envelope or bundle around the objects i
 | `documents.py` | Envelope, bundle and list handling. |
 | `templates/`, `static/` | The GUI: plain HTML, CSS and JavaScript, no build step. |
 | `static/diagram.js` | Draws the diagrams with the OASIS visualizer and marks objects that have problems. |
+| `static/hulls.js` | Draws objects of chosen types as outlines around what a property of theirs lists, on top of the visualizer. |
 | `static/builder.js` | The guided builder wizard. |
 | `static/stix2viz/` | Third-party, unmodified: see "Diagram credits" below. |
 | `static/stix2viz-define.js` | Lets the unmodified `stix2viz.js` (an AMD module) load from a plain `<script>` tag. |

@@ -4,12 +4,32 @@
 'use strict';
 
 // One entry per diagram on the page: the checker's ('diagram') and the guided builder's
-// ('wizard-diagram'). Each has a box, a note and a "show report object_refs" checkbox.
+// ('wizard-diagram'). Each has a box, a note, a checkbox that shows report
+// object_refs as lines, and a place for the checkboxes of HULL_KINDS.
 const diagrams = {};
 const DIAGRAM_PANELS = {
-  diagram: { note: 'diagram-note', refs: 'diagram-report-refs' },
-  'wizard-diagram': { note: 'wizard-diagram-note', refs: 'wizard-diagram-report-refs' },
+  diagram: { note: 'diagram-note', refs: 'diagram-report-refs', hulls: 'diagram-hulls' },
+  'wizard-diagram': { note: 'wizard-diagram-note', refs: 'wizard-diagram-report-refs', hulls: 'wizard-diagram-hulls' },
 };
+
+// The objects that can be drawn as an outline (hull, see hulls.js) around the objects they list, each
+// with a checkbox: the STIX type, the property that lists the objects, and the checkbox's label.
+const HULL_KINDS = [
+  { type: 'report', property: 'object_refs', label: 'Reports' },
+  { type: 'observed-data', property: 'object_refs', label: 'Observed data' },
+  { type: 'malware-analysis', property: 'analysis_sco_refs', label: 'Malware analyses' },
+];
+
+/**
+ * Get the kinds of hull that are checked for a diagram.
+ *
+ * @param {Object} panel The diagram's entry in DIAGRAM_PANELS.
+ * @returns {HullKind[]} The checked entries of HULL_KINDS.
+ */
+function chosenHulls(panel) {
+  const chosen = new Set([...document.querySelectorAll(`#${panel.hulls} input:checked`)].map((box) => box.value));
+  return HULL_KINDS.filter((kind) => chosen.has(kind.type));
+}
 
 // References the visualizer's own list (embeddedRelationships in stix2viz.js) leaves out, by object
 // type: [property path, label, direction]. true points the edge from the object holding the reference
@@ -48,9 +68,14 @@ const EXTRA_REFERENCES = {
   ],
 };
 
-// Visualizer settings for one drawing: where the icons are, the impact icon's file name, the extra
-// references to draw, whether report object_refs are drawn as edges, and readable labels for unnamed
-// impacts.
+/**
+ * Make the visualizer's settings for one drawing: where the icons are, the impact icon's file name, the
+ * extra references to draw, and readable labels for unnamed impacts.
+ *
+ * @param {Object[]} objects The STIX objects to draw.
+ * @param {boolean} showReportRefs Whether to draw report object_refs as edges.
+ * @returns {Object} The settings, for makeGraphData and makeGraphView.
+ */
 function diagramConfig(objects, showReportRefs) {
   const iconDir = document.querySelector('script[src*="stix2viz.js"]').src.replace(/\/stix2viz\.js.*$/, '/icons');
   const config = {
@@ -74,10 +99,17 @@ function diagramConfig(objects, showReportRefs) {
   return config;
 }
 
-// Draw objects into the diagram box boxId, replacing any earlier drawing. flagged is a Set of STIX
-// ids to mark in red (the ids the errors point at); onPick(id) is called when the user clicks an
-// object or relationship. The arguments are remembered so the diagram can be redrawn when the
-// "show report object_refs" checkbox changes. Called by app.js (checker) and builder.js (wizard).
+/**
+ * Draw objects into a diagram box, replacing any earlier drawing.
+ *
+ * The arguments are remembered so the diagram can be redrawn when the checkboxes change. Called by
+ * app.js (checker) and builder.js (wizard).
+ *
+ * @param {Object[]} objects The STIX objects to draw.
+ * @param {Set<string>} flagged The ids to mark in red (the ids the errors point at).
+ * @param {?function(string): void} onPick Called with the id of the object or relationship the user clicks.
+ * @param {string} [boxId] The id of the diagram box, a key of DIAGRAM_PANELS.
+ */
 function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
   const panel = DIAGRAM_PANELS[boxId];
   const diagram = diagrams[boxId] || (diagrams[boxId] = { view: null, last: null });
@@ -85,6 +117,7 @@ function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
   const box = document.getElementById(boxId);
   const note = document.getElementById(panel.note);
   note.hidden = true;
+  note.textContent = '';
   if (diagram.view) {
     diagram.view.destroy();
     diagram.view = null;
@@ -99,8 +132,9 @@ function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
   }
   box.hidden = false;
   try {
+    const kinds = chosenHulls(panel);
     const config = diagramConfig(objs, document.getElementById(panel.refs).checked);
-    const [nodes, edges, stixIdToObject] = window.stix2viz.makeGraphData(objs, config);
+    const [nodes, edges, stixIdToObject] = window.stix2viz.makeGraphData(withoutListed(objs, kinds), config);
     const red = '#b3261e';
     nodes.update(nodes.getIds().filter((id) => flagged.has(id)).map((id) => ({
       id, borderWidth: 6, color: { border: red, highlight: { border: red } },
@@ -108,9 +142,16 @@ function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
     edges.update(edges.getIds().filter((id) => flagged.has(id)).map((id) => ({
       id, width: 5, color: { color: red, highlight: red },
     })));
+    const hulls = makeHulls(objs, kinds, nodes, edges, flagged);
     diagram.view = window.stix2viz.makeGraphView(box, nodes, edges, stixIdToObject, config);
+    if (hulls.length) {
+      showHulls(diagram.view, hulls, box, () => {
+        note.textContent += ' Some outlines overlap, so one of them also covers an object it does not list. Drag objects apart to see which.';
+        note.hidden = false;
+      });
+    }
     diagram.view.on('click', (params) => {
-      const id = params.nodes[0] || params.edges[0];
+      const id = params.nodes[0] || params.edges[0] || hullAt(diagram.view.graph, nodes, hulls, params.pointer.canvas);
       if (id && stixIdToObject.has(id) && onPick) onPick(id);
     });
     const skipped = objs.length - nodes.length - edges.get({ filter: (e) => stixIdToObject.has(e.id) }).length;
@@ -125,16 +166,37 @@ function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
   }
 }
 
-// Draw a diagram again with the arguments of its last drawing (after a display option changed).
+/**
+ * Draw a diagram again with the arguments of its last drawing, after a display option changed.
+ *
+ * @param {string} boxId The id of the diagram box, a key of DIAGRAM_PANELS.
+ */
 function redrawDiagram(boxId) {
   const d = diagrams[boxId];
   if (d && d.last) drawDiagram(d.last.objects, d.last.flagged, d.last.onPick, boxId);
 }
 
-// Redraw a diagram when its "show report object_refs" checkbox is toggled.
+// Make the checkboxes of HULL_KINDS, and redraw a diagram when one of its checkboxes is toggled.
+// Reports drawn as outlines have no lines to what they list, so that checkbox is off limits meanwhile.
 document.addEventListener('DOMContentLoaded', () => {
   for (const [boxId, panel] of Object.entries(DIAGRAM_PANELS)) {
-    const box = document.getElementById(panel.refs);
-    if (box) box.addEventListener('change', () => redrawDiagram(boxId));
+    const refs = document.getElementById(panel.refs);
+    const hulls = document.getElementById(panel.hulls);
+    for (const { type, property, label } of HULL_KINDS) {
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: type });
+      const choice = document.createElement('label');
+      choice.title = `Draw each ${type} object as an outline around its ${property}`;
+      choice.append(box, ` ${label}`);
+      hulls.append(choice);
+    }
+    /**
+     * Redraw the diagram after one of its checkboxes was toggled.
+     */
+    const update = () => {
+      refs.disabled = chosenHulls(panel).some((kind) => kind.type === 'report');
+      redrawDiagram(boxId);
+    };
+    refs.addEventListener('change', update);
+    hulls.addEventListener('change', update);
   }
 });

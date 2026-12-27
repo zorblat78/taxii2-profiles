@@ -62,6 +62,7 @@
         <div class="diagram-head">
           <h2>What you are building</h2>
           <label class="hint"><input type="checkbox" id="wizard-diagram-report-refs"> Show what reports list</label>
+          <span class="hint hull-choices" id="wizard-diagram-hulls">Draw as outlines:</span>
         </div>
         <div id="wizard-diagram"></div>
         <p id="wizard-diagram-note" class="hint" hidden></p>
@@ -74,8 +75,9 @@
     <details id="diagram-box" class="diagram-box" open>
       <summary><h2>Diagram</h2></summary>
       <div class="diagram-head">
-        <span class="hint">Objects with a problem have a red ring, relationships with a problem are red. Click an object to show it in the list. Drag to move, scroll to zoom.</span>
+        <span class="hint">Objects with a problem have a red ring, relationships with a problem are red. Click an object to show it in the list. Drag an object, an outline or the background to move it, scroll to zoom.</span>
         <label class="hint"><input type="checkbox" id="diagram-report-refs"> Show what reports list (object_refs)</label>
+        <span class="hint hull-choices" id="diagram-hulls">Draw as outlines around what they list:</span>
       </div>
       <div id="diagram"></div>
       <p id="diagram-note" class="hint" hidden></p>
@@ -115,6 +117,7 @@
 <script src="{{ asset('stix2viz/vis-network.min.js') }}"></script>
 <script src="{{ asset('stix2viz-define.js') }}"></script>
 <script src="{{ asset('stix2viz/stix2viz.js') }}"></script>
+<script src="{{ asset('hulls.js') }}"></script>
 <script src="{{ asset('diagram.js') }}"></script>
 <script src="{{ asset('app.js') }}"></script>
 <script src="{{ asset('builder.js') }}"></script>
