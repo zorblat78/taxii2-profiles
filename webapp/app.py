@@ -45,6 +45,14 @@ SAMPLES_DIR = service.REPO_ROOT / 'examples' / 'stix'
 DEFAULT_MAX_UPLOAD_MB = 10
 
 
+def _body() -> Dict[str, Any]:
+    """The request's JSON body, which must be an object; otherwise answers 400."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        abort(400, description="Send a JSON object.")
+    return data
+
+
 def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_validation: bool = True,
                store_dir: Optional[str | Path] = None, samples_dir: Optional[str | Path] = SAMPLES_DIR,
                schema_path: Optional[str | Path] = None, extension_dir: Optional[str | Path] = None,
@@ -93,13 +101,6 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
     app.config['PROFILES'] = library  # main() reads it to print the loaded profiles
     app.json.sort_keys = False  # keep keys in the order the service built them (e.g. the guidance)
 
-    def body() -> Dict[str, Any]:
-        """The request's JSON body, which must be an object; otherwise answers 400."""
-        data = request.get_json(silent=True)
-        if not isinstance(data, dict):
-            abort(400, description="Send a JSON object.")
-        return data
-
     def chosen_profile(data: Dict[str, Any]):
         """The Profile named by data["profile"]; answers 400 if there is no such profile or it is
         not valid. Requests name a profile; they never send profile content."""
@@ -132,7 +133,7 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
     @app.post('/api/validate')
     def api_validate():
         """Check the submitted document against the chosen profile (see service.validate)."""
-        data = body()
+        data = _body()
         profile = chosen_profile(data)
         result = service.validate(profile.template, data.get('document'), validator_options)
         result['profile'] = profile.label
@@ -142,7 +143,7 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
     def api_preview():
         """Apply a fix's operations to the document and re-check it (see service.preview).
         Answers 400 when the fix cannot be applied or the document cannot be read."""
-        data = body()
+        data = _body()
         profile = chosen_profile(data)
         result = service.preview(profile.template, data.get('document'), data.get('operations'), validator_options)
         if isinstance(result.get('result'), dict):
@@ -156,7 +157,7 @@ def create_app(profile_dir: str | Path, max_objects: Optional[int] = None, stix_
         "timestamp" from the request are passed back in every response, so the browser can send
         them again and get the same generated ids and times on each call.
         """
-        data = body()
+        data = _body()
         profile = chosen_profile(data)
         if not profile.has_questions:
             abort(400, description=f"Profile '{profile.name}' has no question_order, so it cannot be built from questions.")

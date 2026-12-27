@@ -198,14 +198,9 @@ def explain_property(validator, obj: Dict[str, Any], key: str, rule: Dict[str, A
             needs = '; '.join(describe_property_rule(k, r) for o in object_rules for k, r in o.get('property_rules', {}).items())
             return {'text': f"`{key}` is {'missing' if missing else 'not a list'}; it needs an entry where {needs}.", 'fixes': []}
 
-        def element_ok(element, orule):
-            """True if one list entry meets every property rule of one object rule."""
-            return all(validator.property_rule_holds(element, k, r)
-                       for k, r in orule.get('property_rules', {}).items())
-
         problems = []
         for orule in object_rules:
-            if not any(isinstance(e, dict) and element_ok(e, orule) for e in value):
+            if not any(isinstance(e, dict) and validator._property_rules_hold(e, orule) for e in value):
                 inner = '; '.join(describe_property_rule(k, r) for k, r in orule.get('property_rules', {}).items())
                 problems.append(f"no entry where {inner}")
                 # an entry that fails only on enum values can be corrected in place
@@ -227,7 +222,7 @@ def explain_property(validator, obj: Dict[str, Any], key: str, rule: Dict[str, A
                         fixes.append(_fix(f"Change {key}[{idx}]: {label}", [_set(obj_id, key, new_list)]))
         if not rule.get('allow_additional', False):
             stray = [i for i, e in enumerate(value)
-                     if not (isinstance(e, dict) and any(element_ok(e, r) for r in object_rules))]
+                     if not (isinstance(e, dict) and any(validator._property_rules_hold(e, r) for r in object_rules))]
             if stray:
                 problems.append(f"entries {', '.join(f'[{i}]' for i in stray)} match no allowed entry shape and extra entries are not allowed")
                 new_list = [e for i, e in enumerate(value) if i not in stray]

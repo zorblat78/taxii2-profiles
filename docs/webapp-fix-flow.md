@@ -21,8 +21,8 @@ flowchart TD
     B --> C{"Any errors?"}
     C -- no --> P[["status = pass"]]
     C -- yes --> D["guidance.build_guidance:<br/>one Context for the run, reusing<br/>validator.matches and related_errors"]
-    D --> E["For each error, in order"]
-    E --> F{"Builder for this error_type<br/>in BUILDERS?"}
+    D --> E{"For each error, in order"}
+    E -- "not done" --> F{"Builder for this error_type<br/>in BUILDERS?"}
     F -- no --> G0["Plain block: headline = error message, no fixes"]
     F -- yes --> G["Run the builder: headline, lines,<br/>fixes and options, see diagram 2"]
     G -- "builder raised" --> G1["Plain block plus a line saying<br/>no guidance could be worked out"]

@@ -896,22 +896,23 @@ class STIXTemplateValidator:
                 return False
             object_rules = property_rule.get("object_rules", [])
 
-            def element_matches(element: Dict[str, Any], object_rule: Dict[str, Any]) -> bool:
-                return all(self._validate_property_rule(element, k, r)
-                           for k, r in object_rule.get("property_rules", {}).items())
-
             # every object rule must be met by at least one element
             for object_rule in object_rules:
-                if not any(element_matches(e, object_rule) for e in value):
+                if not any(self._property_rules_hold(e, object_rule) for e in value):
                     return False
             # unless additional elements are allowed, every element must meet some object rule
             if not property_rule.get("allow_additional", False):
                 for element in value:
-                    if not any(element_matches(element, r) for r in object_rules):
+                    if not any(self._property_rules_hold(element, r) for r in object_rules):
                         return False
             return True
 
         return False
+
+    def _property_rules_hold(self, obj: Dict[str, Any], rule: Dict[str, Any]) -> bool:
+        """True if obj meets every one of a rule's property_rules. obj is a relationship checked against
+        a relationship rule, or one element of a list checked against an object_array object rule."""
+        return all(self._validate_property_rule(obj, k, r) for k, r in rule.get("property_rules", {}).items())
 
     # -- Step 5 ----------------------------------------------------------
 
@@ -934,10 +935,16 @@ class STIXTemplateValidator:
         rel_type = rule.get("relationship_type", None)
         if rel_type is not None and relationship.get("relationship_type") != rel_type:
             return False
-        for key, prop_rule in rule.get("property_rules", {}).items():
-            if not self._validate_property_rule(relationship, key, prop_rule):
-                return False
-        return True
+        return self._property_rules_hold(relationship, rule)
+
+    @staticmethod
+    def _endpoint_matches(ref: Any, id_set: Optional[Set[str]], types: Set[str], allowed_unresolved: Set[str]) -> bool:
+        """True if one end of a relationship is an object its rule accepts. id_set holds the ids that
+        matched the rule's source_ids or target_ids (None accepts any object)."""
+        if id_set is None or ref in id_set:
+            return True
+        # an allowed unresolved object can only match by its type
+        return ref in allowed_unresolved and ref_type(ref) in types
 
     def _validate_relationships(
         self,
@@ -961,20 +968,12 @@ class STIXTemplateValidator:
             source_types = self._types_for_rule_ids(rule.get("source_ids", None))
             target_types = self._types_for_rule_ids(rule.get("target_ids", None))
 
-            def endpoint_matches(ref: Any, id_set: Optional[Set[str]], types: Set[str]) -> bool:
-                if id_set is None:
-                    return True
-                if ref in id_set:
-                    return True
-                # an allowed unresolved object can only match by its type
-                return ref in allowed_unresolved and ref_type(ref) in types
-
             matches: List[Dict[str, Any]] = []
             for relationship in available:
                 if not self._relationship_matches_rule(relationship, rule):
                     continue
-                src_ok = endpoint_matches(relationship.get("source_ref"), source_set, source_types)
-                tgt_ok = endpoint_matches(relationship.get("target_ref"), target_set, target_types)
+                src_ok = self._endpoint_matches(relationship.get("source_ref"), source_set, source_types, allowed_unresolved)
+                tgt_ok = self._endpoint_matches(relationship.get("target_ref"), target_set, target_types, allowed_unresolved)
                 if src_ok and tgt_ok:
                     matches.append(relationship)
                 elif src_ok and not rule.get("target_additional", False):
