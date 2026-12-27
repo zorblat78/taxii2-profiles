@@ -2,7 +2,8 @@
 
 These diagrams follow `validator/STIXTemplateValidator.py` as it is now (the `_validate` steps and the
 helpers each step calls), checked against `validator/README.md` and `docs/validator-status.md`.
-Step numbers match the comments in the code.
+Step numbers match the comments in the code. Boxes with double sides are errors. What the web app suggests
+for each one is in `docs/webapp-fix-flow.md`.
 
 ## 1. Overall flow
 
@@ -17,31 +18,35 @@ flowchart TD
     T3 --> V(["validate_stix_document(payload)"])
     V --> N["Normalize input: TAXII envelope, bundle,<br/>list of objects or single object"]
     N --> S0{"Step 0: more objects than max_objects?"}
-    S0 -- yes --> E0[["return object_limit_exceeded<br/>stage = envelope"]]
+    S0 -- yes --> E0[["object_limit_exceeded<br/>stage = envelope"]]
     S0 -- no --> S0b{"Step 0b: STIX 2.1 spec check<br/>stix2-validator + extension schemas"}
     S0b -- ok --> S1["Step 1: build object set<br/>resolve _ref / _refs level by level"]
-    S0b -- errors --> E0b[["return invalid_stix<br/>stage = envelope"]]
-    S1 -- "batch would pass max_objects" --> E1[["return object_limit_exceeded<br/>stage = resolution"]]
+    S0b -- errors --> E0b[["invalid_stix"]]
+    S1 -- "batch would pass max_objects" --> E1[["object_limit_exceeded<br/>stage = resolution"]]
     S1 --> S1b{"Step 1b: spec check on resolved objects"}
-    S1b -- errors --> E1b[["return invalid_stix<br/>stage = resolution"]]
-    S1b -- ok --> S2["Step 2: apply unresolved_object_behavior<br/>may add errors or placeholders"]
-    S2 --> S3["Step 3: sort by type, check type limits<br/>relationships set aside"]
+    S1b -- errors --> E1b[["invalid_stix"]]
+    S1b -- ok --> S2["Step 2: apply unresolved_object_behavior<br/>may add placeholders, or errors:<br/>unresolved_reference"]
+    S2 --> S3["Step 3: sort by type, check type limits,<br/>relationships set aside. Errors: forbidden_type,<br/>extra_matches (type limit), missing_type"]
     S3 --> G1{"Any errors from step 2 or 3?"}
-    G1 -- no --> S4["Step 4: id_map rules per type<br/>first match wins, id_required"]
-    G1 -- yes --> R1[["return errors"]]
-    S4 --> S5["Step 5: relationship rules"]
+    G1 -- no --> S4["Step 4: id_map rules per type,<br/>first match wins, id_required. Errors: no_match,<br/>extra_matches (rule limit), unmatched_object"]
+    G1 -- yes --> L
+    S4 --> S5["Step 5: relationship rules. Errors:<br/>missing_relationship, extra_relationships,<br/>forbidden_relationship"]
     S5 --> LM["Record self.last_matches:<br/>rule ids, rule names, relationships by rule"]
     LM --> G2{"Any errors from step 4 or 5?"}
     G2 -- yes --> L
-    G2 -- no --> S6["Step 6: embedded references"]
-    S6 --> L["Link errors: add related_ids and<br/>related_errors (list positions) to every error"]
-    L --> R2[["return errors<br/>empty list = valid"]]
+    G2 -- no --> S6["Step 6: embedded references. Errors:<br/>missing_embedded, forbidden_embedded"]
+    S6 --> L["Link errors: fill in related_errors<br/>(list positions) on every error"]
+    L --> R2(["return errors<br/>empty list = valid"])
+    E0 --> L
+    E0b --> L
+    E1 --> L
+    E1b --> L
 ```
 
 Steps 0, 0b, 1 and 1b stop at the first failure. Steps 2 and 3 collect all their errors, then stop.
 Steps 4 and 5 always both run. Step 6 runs only when nothing else failed.
 
-Error linking runs on every return path, including the early ones above, because
+Error linking runs on every return path, including the early ones, because
 `validate_stix_document` calls `_link_errors` on whatever `_validate` returned. `last_matches` is
 reset to None at the start of every call and is only filled once step 5 has run, so it stays None
 whenever the run returned before step 4.
@@ -64,11 +69,11 @@ flowchart TD
     U --> DONE
 
     DONE --> UB{"unresolved_object_behavior"}
-    UB -- "unset or forbidden" --> UF[["unresolved_reference error<br/>for every referrer"]]
+    UB -- "unset or forbidden" --> UF[["unresolved_reference<br/>one per referring property,<br/>additional_values = the missing id"]]
     UB -- counted --> UC["Add placeholder: type + id only<br/>counts toward limits"]
     UB -- allowed --> UA{"Type permitted by allow_additional<br/>and still within max_count?"}
     UA -- yes --> UOK["Accepted, but can only match<br/>relationship endpoints by type<br/>and never satisfies coverage"]
-    UA -- no --> UT[["unresolved_reference<br/>reason = unresolved_type"]]
+    UA -- no --> UT[["unresolved_reference<br/>one per referring property,<br/>additional_values = the missing id"]]
 ```
 
 ## 3. Object type limits (step 3)
@@ -76,13 +81,12 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["For each object"] --> B{"allow_additional false and type not<br/>in object_limits and not relationship?"}
-    B -- yes --> E1[["forbidden_type<br/>one per object"]]
-    B -- no --> C["Group by type"]
-    C --> D{"Count above type max_count?<br/>relationships exempt"}
-    D -- yes --> E2[["extra_matches<br/>no rule name, one per type,<br/>stix_ids = its objects"]]
-    C --> F{"Count below type min_count?"}
-    F -- yes --> E3[["missing_type<br/>no rule name"]]
-    C --> R["Relationships moved aside for step 5"]
+    B -- yes --> E1[["forbidden_type<br/>one per object, not counted below"]]
+    B -- no --> C["Group by type, counting resolved objects<br/>and placeholders too"]
+    C --> D{"Is relationship count valid?"}
+    D -- "Count above type max_count" --> E2[["extra_matches, one per type<br/>rule_name empty: the type's own limit<br/>stix_ids = every object of the type"]]
+    D -- "Count below type min_count" --> E3[["missing_type<br/>rule_name empty"]]
+    D -- "Valid" --> R["Relationships moved aside for step 5"]
 ```
 
 ## 4. id_map rule matching, first match wins (step 4)
@@ -102,7 +106,7 @@ flowchart TD
     NM --> C
     C -- "all checked" --> K{"Matched count vs rule limits"}
     K -- "below min_count, default 1" --> E4[["no_match: candidates = this rule's<br/>unmatched objects, reusing the failures above.<br/>Objects an earlier rule claimed are left out"]]
-    K -- "above max_count" --> E5[["extra_matches<br/>rule = rule name, stix_ids = matched objects"]]
+    K -- "above max_count" --> E5[["extra_matches<br/>rule_name = the rule<br/>stix_ids = every object it matched"]]
     K -- ok --> RM
     E4 --> RM
     E5 --> RM
@@ -143,7 +147,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["available = all relationships"] --> B["Next relationship rule, in template order"]
-    B --> C["source_set / target_set = STIX ids that matched<br/>the rule's source_ids / target_ids in step 4<br/>null means any object"]
+    B --> C["source_set / target_set = STIX ids that matched the<br/>rule's source_ids / target_ids in step 4 or in an<br/>earlier relationship rule; null means any object"]
     C --> D["For each relationship in available"]
     D --> E{"relationship_type matches if set,<br/>and property rules hold?"}
     E -- no --> D
@@ -166,14 +170,14 @@ flowchart TD
     H -- partial --> H3["nothing required"]
     H1 -- gap --> E1[["missing_relationship"]]
     H2 -- gap --> E1
-    G --> I{"More matches per endpoint than<br/>source_max or target_max?"}
-    I -- yes --> E2[["forbidden_relationship<br/>reason = source_max / target_max"]]
+    G --> I{"More matches for one source than source_max,<br/>or for one target than target_max?"}
+    I -- yes --> E2[["extra_relationships, one per object and side<br/>stix_ids = the object over its limit<br/>additional_values = every counted relationship<br/>details.side = source or target"]]
     G --> B
     B -- "no more rules" --> J["For each relationship no rule matched"]
     J --> K{"Has a noted additional violation?"}
-    K -- yes --> E3[["forbidden_relationship<br/>reason = source_additional / target_additional"]]
+    K -- yes --> E3[["forbidden_relationship<br/>rule_name = the rule it nearly fits<br/>reason = source_additional / target_additional"]]
     K -- no --> L{"allow_additional_relationships false?"}
-    L -- yes --> E4[["forbidden_relationship<br/>reason = unmatched"]]
+    L -- yes --> E4[["forbidden_relationship<br/>rule_name empty, reason = unmatched"]]
     L -- no --> OK["Accepted"]
 ```
 
@@ -188,12 +192,14 @@ flowchart TD
     C --> D["For each source: read every path in property_paths<br/>dotted, may go through extensions;<br/>its references are the union across paths"]
     D --> E{"Value present at any path?"}
     E -- no --> E0{"optional?"}
-    E0 -- no --> X1[["missing_embedded"]]
+    E0 -- no --> X1[["missing_embedded<br/>paths = every path of the rule"]]
+    X1 --> D
     E0 -- yes --> D
     E -- yes --> F{"One id string or a list of id strings?<br/>shape is inferred from the value"}
-    F -- no --> X2[["forbidden_embedded<br/>must be a string or list of strings"]]
+    F -- no --> X2[["forbidden_embedded<br/>no additional_values: the value<br/>cannot hold references"]]
+    X2 --> H
     F -- yes --> G{"Values outside targets<br/>and allow_additional false?"}
-    G -- yes --> X3[["forbidden_embedded<br/>additional_values"]]
+    G -- yes --> X3[["forbidden_embedded<br/>additional_values = the disallowed ids"]]
     G -- no --> H
     X3 --> H{"coverage = full and this source<br/>misses some targets?"}
     H -- yes --> X4[["missing_embedded<br/>missing_references"]]
@@ -215,5 +221,5 @@ flowchart TD
 | 2 | `unresolved_reference` |
 | 3 | `forbidden_type`, `extra_matches`, `missing_type` |
 | 4 | `no_match`, `extra_matches`, `unmatched_object` |
-| 5 | `missing_relationship`, `forbidden_relationship` |
+| 5 | `missing_relationship`, `extra_relationships`, `forbidden_relationship` |
 | 6 | `missing_embedded`, `forbidden_embedded` |

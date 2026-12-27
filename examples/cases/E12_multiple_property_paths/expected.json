@@ -17,16 +17,10 @@
       "errors": [
         {
           "error_type": "missing_embedded",
-          "path": "sample_ref, analysis_sco_refs",
+          "paths": ["sample_ref", "analysis_sco_refs"],
           "missing_references": [
             "file--3c7fc8f9-76d2-58c9-861e-f48a6f965ce6"
-          ],
-          "details": {
-            "paths": [
-              "sample_ref",
-              "analysis_sco_refs"
-            ]
-          }
+          ]
         }
       ]
     },

@@ -235,7 +235,7 @@ def test_default_store_is_placeholder():
     validator = STIXTemplateValidator(load_json(SCHEMA_PATH), {"resolve_external": True}, stix_validation=False)
     envelope = [INC, _rel("relationship--00000000-0000-4000-8000-0000000000e6", INC["id"], ID_X)]
     errors = validator.validate_stix_document(envelope)
-    assert [e.details.get('reason') for e in errors] == ['unresolved_ref']
+    assert [(e.error_type, e.paths, e.additional_values) for e in errors] == [('unresolved_reference', ['target_ref'], [ID_X])]
 
 
 def test_default_max_depth_is_one():

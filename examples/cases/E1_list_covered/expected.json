@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "missing_embedded",
-          "path": "object_refs",
+          "paths": ["object_refs"],
           "missing_references": [
             "user-account--19330378-9f85-5344-81f2-c30c9001d3f2"
           ]

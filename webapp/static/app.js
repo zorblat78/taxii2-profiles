@@ -14,6 +14,7 @@ const ERROR_TITLES = {
   unmatched_object: 'Object matches no rule',
   missing_relationship: 'Missing relationship',
   forbidden_relationship: 'Relationship not allowed',
+  extra_relationships: 'Too many relationships',
   unresolved_reference: 'Reference to an object that is not included',
   object_limit_exceeded: 'Submission too large',
   invalid_stix: 'Not valid STIX 2.1',

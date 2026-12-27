@@ -129,11 +129,15 @@ def test_forbidden_type_names_the_object():
     assert err.message == f"Object type 'malware' is forbidden by the profile; found {malware}."
 
 
-def test_source_max_lists_relationships():
-    validator, doc = case('X11_source_and_target_max', 'reject_source_max.json')
-    err = only(validator.validate_stix_document(doc), 'forbidden_relationship')
-    rels = [o for o in doc['objects'] if o['type'] == 'relationship' and o['source_ref'] == err.stix_ids[0]]
-    assert sorted(err.details['relationships']) == sorted(r['id'] for r in rels)
+def test_extra_relationships_lists_every_counted_relationship():
+    for side in ('source', 'target'):
+        validator, doc = case('X11_source_and_target_max', f'reject_{side}_max.json')
+        err = only(validator.validate_stix_document(doc), 'extra_relationships')
+        rels = [o for o in doc['objects'] if o['type'] == 'relationship' and o[f'{side}_ref'] == err.stix_ids[0]]
+        assert sorted(err.additional_values) == sorted(r['id'] for r in rels)
+        assert err.details == {'side': side, 'max': 1, 'found': 2}
+        assert err.message == (f"STIX object '{err.stix_ids[0]}' has more relationships than allowed by {side}_max "
+                               f"for rule '{err.rule_name}' (2 > 1).")
 
 
 def test_covered_missing_embedded_lists_sources():
@@ -232,11 +236,10 @@ def test_final_pass_links_errors():
                 continue
             errors = validator.validate_stix_document(load_json(doc_path))
             for i, e in enumerate(errors):
-                assert 'related_ids' in e.details and 'related_errors' in e.details
-                assert e.details['related_ids'][:len(e.stix_ids)] == e.stix_ids
-                for j in e.details['related_errors']:
-                    assert j != i and i in errors[j].details['related_errors']
-                    assert set(e.details['related_ids']) & set(errors[j].details['related_ids'])
+                assert not {'related_ids', 'related_errors'} & set(e.details) and e.to_dict()['related_errors'] == e.related_errors
+                for j in e.related_errors:
+                    assert j != i and i in errors[j].related_errors
+                    assert set(validator._error_ids(e)) & set(validator._error_ids(errors[j]))
 
 
 def test_property_rule_keys_can_be_dotted_paths():
@@ -348,7 +351,7 @@ def test_a_value_that_cannot_hold_references_is_reported():
     for bad in ({'id': 'x'}, 7, ['ok--ref', 7]):
         errors = _embedded_errors('E6_single_forbidden', 'accept.json', 'sighting_of_ref', lambda v, b=bad: b)
         e = only(errors, 'forbidden_embedded')
-        assert e.details['reason'] == 'embedded reference fields must be a string or list of strings'
+        assert e.details == {} and e.additional_values == [] and 'must be a string or list of strings' in e.message
 
 
 # -- embedded references with several property_paths ---------------------------------------
@@ -373,7 +376,7 @@ def test_disallowed_values_name_the_path_that_holds_them():
     # the C2 domain is in analysis_sco_refs but is not a file target
     validator, doc = _malware_case('accept_recursive.json', allow_additional=False)
     e = only(validator.validate_stix_document(doc), 'forbidden_embedded')
-    assert e.path == 'analysis_sco_refs'
+    assert e.paths == ['analysis_sco_refs']
     assert e.additional_values == [o['id'] for o in doc['objects'] if o['type'] == 'domain-name']
 
 
@@ -384,7 +387,7 @@ def test_full_coverage_counts_references_at_every_path():
     # with only one of the paths, the other file is missing
     validator, doc = _malware_case('accept_single_analysis.json', coverage='full', property_paths=['sample_ref'])
     e = only(validator.validate_stix_document(doc), 'missing_embedded')
-    assert e.path == 'sample_ref' and 'paths' not in e.details
+    assert e.paths == ['sample_ref'] and e.details == {}
     assert e.missing_references == [o['id'] for o in doc['objects'] if o.get('name') == 'payload.dll']
 
 
@@ -397,6 +400,5 @@ def test_an_object_is_missing_the_reference_only_when_every_path_is_empty():
     analysis['result'] = 'malicious'
     errors = [e for e in validator.validate_stix_document(doc) if e.stix_ids == [analysis['id']]]
     e = only(errors, 'missing_embedded')
-    assert e.path == 'sample_ref, analysis_sco_refs'
-    assert e.details['paths'] == ['sample_ref', 'analysis_sco_refs']
+    assert e.paths == ['sample_ref', 'analysis_sco_refs']
     assert "none of the embedded fields" in e.message

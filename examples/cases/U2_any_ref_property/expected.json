@@ -16,11 +16,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "report",
           "stix_ids": ["report--77d70056-cc87-5ab1-b1ff-c6142f62c674"],
-          "path": "object_refs",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "incident--92678006-46ef-5aab-a205-eb0054a503e9"
-          }
+          "paths": ["object_refs"],
+          "additional_values": ["incident--92678006-46ef-5aab-a205-eb0054a503e9"]
         }
       ],
       "profile": "profile_default.json",
@@ -35,11 +32,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "incident",
           "stix_ids": ["incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc"],
-          "path": "created_by_ref",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "paths": ["created_by_ref"],
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_default.json",
@@ -54,11 +48,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "incident",
           "stix_ids": ["incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb"],
-          "path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"
-          }
+          "paths": ["extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs"],
+          "additional_values": ["impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"]
         }
       ],
       "profile": "profile_default.json",
@@ -73,11 +64,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "incident",
           "stix_ids": ["incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5"],
-          "path": "object_marking_refs",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "marking-definition--6e31007b-6ae6-59fe-a89b-e69864b5d1f0"
-          }
+          "paths": ["object_marking_refs"],
+          "additional_values": ["marking-definition--6e31007b-6ae6-59fe-a89b-e69864b5d1f0"]
         }
       ],
       "profile": "profile_default.json",
@@ -92,11 +80,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "sighting",
           "stix_ids": ["sighting--28878da5-636f-5135-abb4-1dfc75f0f47f"],
-          "path": "sighting_of_ref",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "attack-pattern--cb74989f-74f8-5d23-8312-a822527a8b6e"
-          }
+          "paths": ["sighting_of_ref"],
+          "additional_values": ["attack-pattern--cb74989f-74f8-5d23-8312-a822527a8b6e"]
         }
       ],
       "profile": "profile_default.json",
@@ -153,11 +138,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "report",
           "stix_ids": ["report--77d70056-cc87-5ab1-b1ff-c6142f62c674"],
-          "path": "object_refs",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "incident--92678006-46ef-5aab-a205-eb0054a503e9"
-          }
+          "paths": ["object_refs"],
+          "additional_values": ["incident--92678006-46ef-5aab-a205-eb0054a503e9"]
         }
       ],
       "profile": "profile_resolve_external.json",
@@ -172,11 +154,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "incident",
           "stix_ids": ["incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc"],
-          "path": "created_by_ref",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "paths": ["created_by_ref"],
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve_external.json",
@@ -191,11 +170,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "incident",
           "stix_ids": ["incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb"],
-          "path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"
-          }
+          "paths": ["extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs"],
+          "additional_values": ["impact--1b17ffb2-c838-54ad-990e-5c48542c85b8"]
         }
       ],
       "profile": "profile_resolve_external.json",
@@ -210,11 +186,8 @@
           "error_type": "unresolved_reference",
           "obj_type": "incident",
           "stix_ids": ["incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5"],
-          "path": "object_marking_refs",
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "marking-definition--6e31007b-6ae6-59fe-a89b-e69864b5d1f0"
-          }
+          "paths": ["object_marking_refs"],
+          "additional_values": ["marking-definition--6e31007b-6ae6-59fe-a89b-e69864b5d1f0"]
         }
       ],
       "profile": "profile_resolve_external.json",

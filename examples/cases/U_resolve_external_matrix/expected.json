@@ -16,10 +16,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-unset.json",
@@ -34,10 +31,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         },
         {
           "error_type": "missing_type",
@@ -56,10 +50,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-unset.json",
@@ -74,10 +65,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         },
         {
           "error_type": "missing_type",
@@ -96,10 +84,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-unset.json",
@@ -120,10 +105,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-forbidden.json",
@@ -138,10 +120,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         },
         {
           "error_type": "missing_type",
@@ -160,10 +139,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-forbidden.json",
@@ -178,10 +154,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         },
         {
           "error_type": "missing_type",
@@ -200,10 +173,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-forbidden.json",
@@ -243,10 +213,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_type",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-allowed.json",
@@ -274,10 +241,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_type",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         }
       ],
       "profile": "profile_resolve-unset_behavior-allowed.json",
@@ -358,10 +322,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-false_behavior-unset.json",
@@ -376,10 +337,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         },
         {
           "error_type": "missing_type",
@@ -398,10 +356,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-false_behavior-unset.json",
@@ -416,10 +371,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         },
         {
           "error_type": "missing_type",
@@ -438,10 +390,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         }
       ],
       "profile": "profile_resolve-false_behavior-unset.json",
@@ -462,10 +411,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-false_behavior-forbidden.json",
@@ -480,10 +426,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         },
         {
           "error_type": "missing_type",
@@ -502,10 +445,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-false_behavior-forbidden.json",
@@ -520,10 +460,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         },
         {
           "error_type": "missing_type",
@@ -542,10 +479,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         }
       ],
       "profile": "profile_resolve-false_behavior-forbidden.json",
@@ -585,10 +519,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_type",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-false_behavior-allowed.json",
@@ -616,10 +547,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--170a1c8a-5a6e-5871-a5c0-eae0be5cb891"],
-          "details": {
-            "reason": "unresolved_type",
-            "unresolved_ref": "identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"
-          }
+          "additional_values": ["identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb"]
         }
       ],
       "profile": "profile_resolve-false_behavior-allowed.json",
@@ -700,10 +628,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-true_behavior-unset.json",
@@ -718,10 +643,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         },
         {
           "error_type": "missing_type",
@@ -740,10 +662,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-true_behavior-unset.json",
@@ -788,10 +707,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-true_behavior-forbidden.json",
@@ -806,10 +722,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         },
         {
           "error_type": "missing_type",
@@ -828,10 +741,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_ref",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-true_behavior-forbidden.json",
@@ -895,10 +805,7 @@
           "error_type": "unresolved_reference",
           "obj_type": "relationship",
           "stix_ids": ["relationship--c05f70d0-9539-53bf-b4e5-7b011a386014"],
-          "details": {
-            "reason": "unresolved_type",
-            "unresolved_ref": "identity--8f973c2d-20c1-58ed-91ed-33f549818c38"
-          }
+          "additional_values": ["identity--8f973c2d-20c1-58ed-91ed-33f549818c38"]
         }
       ],
       "profile": "profile_resolve-true_behavior-allowed.json",

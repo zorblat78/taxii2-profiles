@@ -160,6 +160,21 @@ def test_unresolved_reference_suggests_including_object_or_removing_reference():
     assert preview['result']['status'] == 'pass'
 
 
+def test_unresolved_reference_says_when_the_type_rules_refuse_it():
+    """A profile that accepts missing objects still refuses one its type rules do not permit."""
+    doc = {"objects": [{"type": "report", "spec_version": "2.1", "id": "report--4c354ecc-9640-5ea9-881c-33857cdff6e6",
+                        "created": "2023-01-01T00:00:00.000Z", "modified": "2023-01-01T00:00:00.000Z",
+                        "name": "r", "published": "2023-01-01T00:00:00Z",
+                        "object_refs": ["identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"]}]}
+    for behavior, refused in (('allowed', True), ('forbidden', False)):
+        profile = {"object_limits": {"report": {"min_count": 1}}, "allow_additional": False,
+                   "unresolved_object_behavior": behavior}
+        err = _first(service.validate(profile, doc), 'unresolved_reference')
+        assert err['additional_values'] == ["identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"]
+        assert err['details'] == {} and err['paths'] == ['object_refs']
+        assert any('type rules' in l for l in err['guidance']['lines']) == refused
+
+
 def test_invalid_stix_is_editable_and_object_limit_has_advice():
     case = next(r for r in REJECTS if r[0] == 'S1_stix_spec_validation' and r[2].name == 'missing_core_property.json')
     result = service.validate(load_json(case[1]), load_json(case[2]), case[3])

@@ -24,10 +24,15 @@ class ProfileValidationError:
         stix_ids: List[str] - ids of the STIX objects at fault: one for most errors, every counted object for
                   'extra_matches', none when something is missing. Objects that are only involved, or could be
                   part of a fix, are listed in details instead.
-        path: Optional[str] - the field path within a STIX object that failed validation.
+        paths: List[str] - the field paths within a STIX object that failed validation; several when a rule
+                 names several property_paths and is judged across them.
         missing_references: List[str] - STIX ids an embedded reference must hold but does not ('missing_embedded' only).
-        additional_values: List[str] - values that were found but are not permitted.
+        additional_values: List[str] - values that were found but are not permitted: the disallowed ids of a
+                           'forbidden_embedded', the id an 'unresolved_reference' points at, or every
+                           relationship counted for an 'extra_relationships' (only the excess has to go).
         details: Dict[str, Any] - additional structured details (counts, etc.).
+        related_errors: List[int] - positions, in the list validate_stix_document returned, of the other errors
+                        that involve any of the same objects. The validator fills it in last.
     """
 
     VALID_ERROR_TYPES = {
@@ -37,7 +42,8 @@ class ProfileValidationError:
         'no_match',                # an id_map rule did not reach its min_count
         'unmatched_object',        # an object of an id_required type did not match any id_map rule
         'missing_relationship',    # a relationship rule's coverage requirement was not met
-        'forbidden_relationship',  # a relationship is not allowed (limits, additional, unmatched)
+        'forbidden_relationship',  # a relationship is not allowed (additional, unmatched)
+        'extra_relationships',     # an object has more relationships of a rule than its source_max or target_max
         'unresolved_reference',    # a _ref/_refs value points at an object that is not present or resolvable
         'object_limit_exceeded',   # the envelope, or the envelope plus resolved objects, is over max_objects
         'invalid_stix',            # an object fails STIX 2.1 specification validation (stix2-validator)
@@ -51,7 +57,7 @@ class ProfileValidationError:
         obj_type: str = "",
         rule_name: str = "",
         stix_ids: Optional[List[str]] = None,
-        path: Optional[str] = None,
+        paths: Optional[List[str]] = None,
         missing_references: Optional[List[str]] = None,
         additional_values: Optional[List[str]] = None,
         details: Optional[Dict[str, Any]] = None,
@@ -63,7 +69,7 @@ class ProfileValidationError:
             obj_type: The STIX object type the rule targets (e.g. 'attack-pattern').
             rule_name: The name of the profile rule that failed; leave out when no rule is behind the error.
             stix_ids: Ids of the STIX objects at fault. Empty ids (objects without one) are dropped.
-            path: Optional path to the field that failed validation.
+            paths: Paths to the fields that failed validation.
             missing_references: List of STIX ids that are required but not referenced.
             additional_values: List of values that are not allowed.
             details: Optional mapping with extra context (counts, paths, etc.).
@@ -79,10 +85,11 @@ class ProfileValidationError:
         self.obj_type = obj_type
         self.rule_name = rule_name
         self.stix_ids = [i for i in (stix_ids or []) if i]
-        self.path = path
+        self.paths = list(paths or [])
         self.missing_references = list(missing_references or [])
         self.additional_values = list(additional_values or [])
         self.details = details or {}
+        self.related_errors: List[int] = []
 
     @property
     def message(self) -> str:
@@ -94,6 +101,7 @@ class ProfileValidationError:
         """
 
         stix_id = ', '.join(self.stix_ids)
+        path = ', '.join(self.paths)
 
         if self.error_type == 'missing_type':
             required = self.details.get('required')
@@ -134,8 +142,7 @@ class ProfileValidationError:
             return f"Missing required relationship for rule '{self.rule_name}'."
 
         if self.error_type == 'invalid_stix':
-            where = "resolved object" if self.details.get('stage') == 'resolution' else "STIX object"
-            return f"{where} '{stix_id}' is not valid STIX 2.1: {self.details.get('reason')}"
+            return f"STIX object '{stix_id}' is not valid STIX 2.1: {self.details.get('reason')}"
 
         if self.error_type == 'object_limit_exceeded':
             limit = self.details.get('max_objects')
@@ -146,15 +153,15 @@ class ProfileValidationError:
             return f"The document holds {self.details.get('found')} objects, which exceeds the limit of {limit} objects that can be analyzed (max_objects)."
 
         if self.error_type == 'unresolved_reference':
-            ref = self.details.get('unresolved_ref')
-            if self.details.get('reason') == 'unresolved_type':
-                return f"STIX object '{stix_id}' references '{ref}' at '{self.path}', which is not in the envelope and whose type is not permitted by the profile's type rules."
-            return f"STIX object '{stix_id}' references '{ref}' at '{self.path}', which is not in the envelope and could not be resolved."
+            return (f"STIX object '{stix_id}' references '{', '.join(self.additional_values)}' at '{path}', which is not in the "
+                    f"envelope and could not be resolved, and the profile does not accept it as missing.")
+
+        if self.error_type == 'extra_relationships':
+            return (f"STIX object '{stix_id}' has more relationships than allowed by {self.details.get('side')}_max for rule "
+                    f"'{self.rule_name}' ({self.details.get('found')} > {self.details.get('max')}).")
 
         if self.error_type == 'forbidden_relationship':
             reason = self.details.get('reason')
-            if reason == 'source_max' or reason == 'target_max':
-                return f"STIX object '{stix_id}' has more relationships than allowed by {reason} for rule '{self.rule_name}' ({self.details.get('found')} > {self.details.get('max')})."
             if reason == 'source_additional' or reason == 'target_additional':
                 side = 'source' if reason == 'source_additional' else 'target'
                 return f"Relationship '{stix_id}' has a {side} that does not match rule '{self.rule_name}' and {reason} is false."
@@ -166,21 +173,18 @@ class ProfileValidationError:
 
         if self.error_type == 'missing_embedded':
             subject = f"STIX object '{stix_id}' ({self.obj_type})" if stix_id else f"Objects of type '{self.obj_type}'"
-            # a rule with several property_paths lists them all in details['paths']
-            paths = self.details.get('paths') or []
-            where = ("any of " + ", ".join(f"'{p}'" for p in paths)) if len(paths) > 1 else f"'{self.path}'"
+            where = ("any of " + ", ".join(f"'{p}'" for p in self.paths)) if len(self.paths) > 1 else f"'{path}'"
             if self.missing_references:
                 verb = 'does' if stix_id else 'do'
                 return f"{subject} {verb} not reference required value(s) at {where} for rule '{self.rule_name}': {', '.join(self.missing_references)}"
-            if len(paths) > 1:
-                return f"{subject} has none of the embedded fields {', '.join(repr(p) for p in paths)} for rule '{self.rule_name}'."
-            return f"{subject} is missing embedded field '{self.path}' for rule '{self.rule_name}'."
+            if len(self.paths) > 1:
+                return f"{subject} has none of the embedded fields {', '.join(repr(p) for p in self.paths)} for rule '{self.rule_name}'."
+            return f"{subject} is missing embedded field '{path}' for rule '{self.rule_name}'."
 
         if self.error_type == 'forbidden_embedded':
             if self.additional_values:
-                return f"STIX object '{stix_id}' has forbidden embedded reference(s) at '{self.path}' for rule '{self.rule_name}'; The following values are not permitted: {', '.join(self.additional_values)}"
-            reason = self.details.get('reason', 'invalid value')
-            return f"STIX object '{stix_id}' has an invalid embedded field at '{self.path}' for rule '{self.rule_name}' ({reason})."
+                return f"STIX object '{stix_id}' has forbidden embedded reference(s) at '{path}' for rule '{self.rule_name}'; The following values are not permitted: {', '.join(self.additional_values)}"
+            return f"STIX object '{stix_id}' has an invalid embedded field at '{path}' for rule '{self.rule_name}' (it must be a string or list of strings)."
 
         return "Unknown profile validation error."
 
@@ -203,10 +207,11 @@ class ProfileValidationError:
                 self.obj_type == value.obj_type and
                 self.rule_name == value.rule_name and
                 self.stix_ids == value.stix_ids and
-                self.path == value.path and
+                self.paths == value.paths and
                 self.missing_references == value.missing_references and
                 self.additional_values == value.additional_values and
-                self.details == value.details
+                self.details == value.details and
+                self.related_errors == value.related_errors
             )
         elif isinstance(value, dict):
             return self.to_dict() == value
@@ -232,9 +237,10 @@ class ProfileValidationError:
             'obj_type': self.obj_type,
             'rule_name': self.rule_name,
             'stix_ids': self.stix_ids,
-            'path': self.path,
+            'paths': self.paths,
             'missing_references': self.missing_references,
             'additional_values': self.additional_values,
             'details': self.details,
+            'related_errors': self.related_errors,
             'message': self.message,
         }

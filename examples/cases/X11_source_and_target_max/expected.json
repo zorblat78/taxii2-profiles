@@ -11,10 +11,10 @@
       "result": "reject",
       "errors": [
         {
-          "error_type": "forbidden_relationship",
+          "error_type": "extra_relationships",
           "stix_ids": ["incident--6bf7cae1-56e1-5b51-823b-a01024bbce02"],
           "details": {
-            "reason": "source_max",
+            "side": "source",
             "max": 1,
             "found": 2
           }
@@ -26,10 +26,10 @@
       "result": "reject",
       "errors": [
         {
-          "error_type": "forbidden_relationship",
+          "error_type": "extra_relationships",
           "stix_ids": ["identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"],
           "details": {
-            "reason": "target_max",
+            "side": "target",
             "max": 1,
             "found": 2
           }

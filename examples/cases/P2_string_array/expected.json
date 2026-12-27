@@ -45,10 +45,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_ids": ["identity--aac6bec8-b932-55aa-828e-b05c9c94fb97"],
-          "details": {
-            "stage": "envelope"
-          }
+          "stix_ids": ["identity--aac6bec8-b932-55aa-828e-b05c9c94fb97"]
         }
       ],
       "exact_error_count": 1

@@ -14,10 +14,7 @@
         {
           "error_type": "invalid_stix",
           "stix_ids": ["incident--b754abee-6de5-4b4e-8125-8dab1ca199fe"],
-          "rule_name": "",
-          "details": {
-            "stage": "envelope"
-          }
+          "rule_name": ""
         }
       ]
     },
@@ -28,10 +25,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_ids": ["impact--5cbcf7ba-b278-4fb3-aa86-99a73743db82"],
-          "details": {
-            "stage": "envelope"
-          }
+          "stix_ids": ["impact--5cbcf7ba-b278-4fb3-aa86-99a73743db82"]
         }
       ]
     },
@@ -98,10 +92,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_ids": ["incident--b754abee-6de5-4b4e-8125-8dab1ca199fe"],
-          "details": {
-            "stage": "envelope"
-          }
+          "stix_ids": ["incident--b754abee-6de5-4b4e-8125-8dab1ca199fe"]
         }
       ]
     },
@@ -113,10 +104,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_ids": ["identity--5e100000-0000-4000-8000-000000000001"],
-          "details": {
-            "stage": "resolution"
-          }
+          "stix_ids": ["identity--5e100000-0000-4000-8000-000000000001"]
         }
       ],
       "store_called": true

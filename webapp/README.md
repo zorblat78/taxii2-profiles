@@ -234,7 +234,8 @@ wizard after a new version is deployed instead of a cached copy.
 | `extra_matches` | The type, or a rule, has too many objects, and how many to remove. | Choose which objects to remove. |
 | `no_match` | What the rule requires, and for each object of that type why it does not match. Objects that match no rule are listed first; objects already claimed by an earlier rule are flagged (first match wins). | Per-object property changes (enum values, string list values, references, list entries), combined into one fix when there are several. |
 | `unmatched_object` | Why the object fails each rule of its type. Rules that are short of objects (`no_match`) come first, since matching one fixes both errors. | Changes to match a rule, or remove the object. |
-| `forbidden_relationship` | The relationship and why it is not allowed (wrong source/target, no matching rule, or too many per object). | Remove it, or point it at an allowed source/target. For `source_max`/`target_max`, choose which to remove. |
+| `forbidden_relationship` | The relationship and why it is not allowed (wrong source/target, or no matching rule). | Remove it, or point it at an allowed source/target. |
+| `extra_relationships` | The object has more relationships of a rule than `source_max` or `target_max` allows, and how many to remove. | Choose which relationships to remove. |
 | `missing_relationship` | Which relationships are missing. An existing relationship that nearly matches (wrong `relationship_type` or property) is pointed out. A profile whose earlier non-passthrough rule takes every such relationship is reported as a profile conflict. | Add the relationship(s), with enum property values the rule needs filled in, or correct the existing relationship. |
 | `unresolved_reference` | The referenced object is not in the submission; include it. | Remove the reference (or the relationship/sighting that needs it). |
 | `object_limit_exceeded` | Reduce the size of the submission or the references to outside objects; the objects that would be looked up are counted by type. | none |
@@ -279,7 +280,7 @@ Besides `validate_stix_document`, the guidance uses the rule matches that call r
 `validator.last_matches` (so nothing is matched twice), the validator's public helpers
 (`property_rule_holds`, `relationship_matches_rule`, `types_for_rule_ids`) and the
 details carried by errors (`no_match` `candidates` with their failing checks, `unmatched_object` `closest_rules`, `related_errors`, the counted objects in `extra_matches` `stix_ids`,
-`source_max` / `target_max` `relationships`, covered `missing_embedded` `sources`). See
+the counted relationships in `extra_relationships` `additional_values`, covered `missing_embedded` `sources`). See
 `validator/README.md`. The app re-implements no rule logic, so its suggestions follow whatever the
 validator enforces.
 

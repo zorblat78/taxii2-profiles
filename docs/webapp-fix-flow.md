@@ -2,8 +2,8 @@
 
 These diagrams follow `webapp/service.py`, `webapp/guidance.py`, `webapp/explain.py`,
 `webapp/fixes.py` and `webapp/static/app.js` as they are now. They were last checked against the
-validator after the `_load_objects_by_id` rework (no_match candidates are only objects no earlier
-rule claimed) and after embedded references became multi-path with the shape inferred from the value.
+validator after `extra_matches` was split from `forbidden_type` and `extra_relationships` from
+`forbidden_relationship`. Diagram 7 follows those four errors from the validator to the user's choice.
 `docs/suggestion-flow.md` shows how the pieces hand data to each other end to end.
 
 The web app never changes a submission on its own while validating. For each validator error it
@@ -17,6 +17,7 @@ values they use and in what order.
 ```mermaid
 flowchart TD
     A(["POST /api/validate: profile + submission"]) --> B["service.validate: build validator,<br/>validate_stix_document"]
+    B -- "bad profile or input" --> PE[["status = profile_error<br/>or input_error"]]
     B --> C{"Any errors?"}
     C -- no --> P[["status = pass"]]
     C -- yes --> D["guidance.build_guidance:<br/>one Context for the run, reusing<br/>last_matches and related_errors"]
@@ -54,36 +55,41 @@ flowchart LR
     E --> NM["no_match"]
     E --> UO["unmatched_object"]
     E --> FR["forbidden_relationship"]
+    E --> ER["extra_relationships"]
     E --> MR["missing_relationship"]
-    E --> UR["unresolved_reference"]
+    E --> UR["unresolved_reference<br/>says to include the object"]
     E --> OL["object_limit_exceeded"]
     E --> IS["invalid_stix"]
     E --> ME["missing_embedded"]
     E --> FE["forbidden_embedded"]
 
-    MT --> MT1["No fixes. Lists each id_map rule<br/>with what it needs and how many it has"]
-    FT --> FT1["Remove the object"]
-    EM --> EM1["One Remove fix per<br/>counted object"]
+    MT --> MT1["No fixes. Lists what each id_map rule<br/>of the type needs, so the user can add it"]
+    FT --> FT1["Lists the allowed types.<br/>Remove the object"]
+    EM --> EM1{"rule_name"}
+    EM1 -- "empty: the type's max_count" --> EM2["Says how many to remove.<br/>One Remove fix per counted object"]
+    EM1 -- "a rule: its max_count" --> EM3["The same, plus advice to change some<br/>so they no longer match the rule"]
     NM --> NM1["Options per candidate object,<br/>see diagram 3"]
     UO --> UO1["Options per rule, closest first,<br/>see diagram 3, plus Remove the object"]
     FR --> FR1{"reason"}
-    FR1 -- "source_max / target_max" --> FR2["One Remove fix per relationship"]
     FR1 -- "source_additional / target_additional" --> FR3["Change its source or target to each<br/>allowed object, up to 8, plus Remove"]
     FR1 -- unmatched --> FR4["Lists the allowed relationship rules,<br/>plus Remove"]
+    ER --> ER1["Says whether the object is the source or target<br/>(details.side) and how many to remove.<br/>One Remove fix per counted relationship"]
     MR --> MR1["See diagram 4"]
     UR --> UR1{"Where is the reference?"}
     UR1 -- "source_ref, target_ref,<br/>sighting_of_ref" --> UR2["Remove the referring object"]
     UR1 -- "other _ref or _refs" --> UR3["Remove just that reference"]
     OL --> OL1["No fixes: split or trim the submission"]
-    IS --> IS1{"stage"}
-    IS1 -- resolution --> IS2["No fixes: include a corrected copy"]
-    IS1 -- envelope --> IS3["If the reason is 'not one of [...]':<br/>Set the path to each allowed value.<br/>Edit by hand. Remove the object"]
+    IS --> IS1{"Object in the submission?"}
+    IS1 -- no --> IS2["No fixes: include a corrected copy"]
+    IS1 -- yes --> IS3["If the reason is 'not one of [...]':<br/>Set the path to each allowed value.<br/>Edit by hand. Remove the object"]
     ME --> ME1["See diagram 5"]
     FE --> FE1["See diagram 5"]
 ```
 
-Lists of fixes and options are capped at 8 (`MAX_OPTIONS`); property value candidates in
-`explain.py` have their own cap (`MAX_CANDIDATES`).
+Most lists of fixes and options are capped at 8 (`MAX_OPTIONS`); property value candidates in
+`explain.py` are capped at 5 (`MAX_CANDIDATES`). The Remove fixes for `extra_matches` and
+`extra_relationships` are not capped, because any of the counted items may be the one to remove. They
+cover only items in the submission, not ones looked up from the object store.
 
 ## 3. Making an object match an id_map rule (no_match and unmatched_object)
 
@@ -144,7 +150,7 @@ convention.
 
 ```mermaid
 flowchart TD
-    A{"Error"} -- missing_embedded --> P["paths = the rule's property_paths<br/>(or details.paths / e.path if the rule is unknown).<br/>Split into list paths and single (_ref) paths by name"]
+    A{"Error"} -- missing_embedded --> P["paths = the rule's property_paths<br/>(or e.paths if the rule is unknown).<br/>Split into list paths and single (_ref) paths by name"]
     P --> B{"Which case?"}
     A -- forbidden_embedded --> F{"Disallowed values<br/>or wrong shape?"}
 
@@ -172,11 +178,11 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["Property rule fails on an object"] --> T{"rule_type"}
-    T -- enum --> E1["One 'Set key to value' fix<br/>per allowed value"]
+    T -- enum --> E1["One 'Set key to value' fix<br/>per allowed value, up to 5"]
     T -- string_array --> S{"Missing or not a list?"}
     S -- yes --> S1["Set to the required elements,<br/>or the first known element if none are required"]
     S -- no --> S2["Keep valid strings, drop non-strings and<br/>disallowed values, add missing required ones"]
-    T -- referenced_type --> R1["'Point key at X' for each object<br/>of an allowed type in the submission;<br/>none means add one first"]
+    T -- referenced_type --> R1["'Point key at X' for each object<br/>of an allowed type in the submission, up to 5;<br/>none means add one first"]
     T -- reference_list --> L1["Keep allowed references, add the first<br/>unused objects of an allowed type until<br/>required_matches is reached"]
     L1 --> L2{"Enough objects available?"}
     L2 -- no --> L3["No fix: add more objects first"]
@@ -186,3 +192,46 @@ flowchart TD
     O -- no --> O2["For an object rule nobody meets:<br/>an entry that fails only on enum values<br/>is fixed in place with each enum's first value"]
     O2 --> O3["Unless allow_additional: one fix that<br/>removes entries matching no object rule"]
 ```
+
+## 7. "Not allowed" and "too many", from the validator to the user's choice
+
+`forbidden_type` and `forbidden_relationship` mean something should not be there at all.
+`extra_matches` and `extra_relationships` mean it is allowed, but there are too many.
+
+```mermaid
+flowchart LR
+    subgraph V["Validator: what raises it"]
+        C1["Step 3: type not listed and<br/>allow_additional is false"] --> FT[["forbidden_type<br/>stix_ids = the object"]]
+        C2["Step 3: a type is over<br/>its max_count"] --> EM1[["extra_matches, no rule_name<br/>stix_ids = every object of the type"]]
+        C3["Step 4: an id_map rule is over<br/>its max_count"] --> EM2[["extra_matches, rule_name set<br/>stix_ids = every object it matched"]]
+        C4["Step 5: an object is over a rule's<br/>source_max or target_max"] --> ER[["extra_relationships<br/>stix_ids = the object<br/>additional_values = every counted relationship"]]
+        C5["Step 5: fits a rule except<br/>for its source or target"] --> FR1[["forbidden_relationship<br/>source_additional / target_additional"]]
+        C6["Step 5: fits no rule and<br/>others are not allowed"] --> FR2[["forbidden_relationship<br/>unmatched"]]
+    end
+
+    subgraph W["Web app: what it suggests"]
+        S1["Remove the object"]
+        S2["Remove, one button per object:<br/>the user picks which"]
+        S3["Remove, one button per object, or<br/>change some by hand so they stop matching"]
+        S4["Remove, one button per relationship:<br/>the user picks which"]
+        S5["Point it at an allowed object,<br/>or remove it"]
+        S6["Remove it; lists what is allowed"]
+    end
+
+    FT --> S1
+    EM1 --> S2
+    EM2 --> S3
+    ER --> S4
+    FR1 --> S5
+    FR2 --> S6
+
+    S1 & S2 & S3 & S4 & S5 & S6 --> P["Preview one fix on a copy.<br/>Removing an object also removes its<br/>relationships and references to it"]
+    P --> R{"Re-validate"}
+    R -- "still over the limit" --> R1["Same error, one fewer:<br/>apply, then pick another"]
+    R -- "other errors" --> R2["Later steps can now run, or the<br/>change left another rule short"]
+    R -- "no errors" --> R3(["Passes"])
+```
+
+Each Remove button takes away one item, so an object or rule that is over its limit by two needs two
+rounds. A step 3 error stops the check before the rules run, so clearing it can reveal errors from
+steps 4 to 6. An error in step 4 or 5 holds back only step 6.

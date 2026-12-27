@@ -308,9 +308,8 @@ class STIXTemplateValidator:
         match_rules returns), so tools can use them without matching again. It is None when
         validation stopped before rules were matched (object limits, invalid STIX, type limits).
 
-        Before the errors are returned, one final pass adds two details to every error:
-        related_ids (every STIX id the error involves) and related_errors (positions in the returned
-        list of the other errors that involve any of the same objects).
+        Before the errors are returned, one final pass fills in every error's related_errors: the
+        positions in the returned list of the other errors that involve any of the same objects.
         """
         self.last_matches = None
         errors = self._validate(stix_objects)
@@ -330,7 +329,7 @@ class STIXTemplateValidator:
             )]
 
         # Step 0b: STIX 2.1 specification validation of the envelope
-        spec_errors = self._spec_errors(envelope_objects, 'envelope')
+        spec_errors = self._spec_errors(envelope_objects)
         if spec_errors:
             return spec_errors
 
@@ -346,7 +345,7 @@ class STIXTemplateValidator:
             )]
 
         # Step 1b: resolved objects come from outside the document, so check them too
-        spec_errors = self._spec_errors([o for o in all_objects if o.get('id') in _resolved_ids], 'resolution')
+        spec_errors = self._spec_errors([o for o in all_objects if o.get('id') in _resolved_ids])
         if spec_errors:
             return spec_errors
 
@@ -386,7 +385,7 @@ class STIXTemplateValidator:
     # Final pass: link errors through the objects they involve
     # ------------------------------------------------------------------
 
-    _ID_LIST_DETAILS = ('relationships', 'sources', 'missing')
+    _ID_LIST_DETAILS = ('sources', 'missing')
 
     @classmethod
     def _error_ids(cls, error: ProfileValidationError) -> List[str]:
@@ -400,7 +399,6 @@ class STIXTemplateValidator:
         for v in error.stix_ids + error.missing_references + error.additional_values:
             add(v)
         details = error.details
-        add(details.get('unresolved_ref'))
         for key in cls._ID_LIST_DETAILS:
             for v in details.get(key) or []:
                 add(v)
@@ -409,17 +407,14 @@ class STIXTemplateValidator:
         return ids
 
     def _link_errors(self, errors: List[ProfileValidationError]) -> None:
-        """Add details.related_ids and details.related_errors to every error (see
-        validate_stix_document)."""
+        """Fill in related_errors on every error (see validate_stix_document)."""
         ids_per_error = [self._error_ids(e) for e in errors]
         errors_by_id: Dict[str, List[int]] = {}
         for index, ids in enumerate(ids_per_error):
             for sid in ids:
                 errors_by_id.setdefault(sid, []).append(index)
         for index, (error, ids) in enumerate(zip(errors, ids_per_error)):
-            related = sorted({other for sid in ids for other in errors_by_id[sid] if other != index})
-            error.details['related_ids'] = ids
-            error.details['related_errors'] = related
+            error.related_errors = sorted({other for sid in ids for other in errors_by_id[sid] if other != index})
 
     # ------------------------------------------------------------------
     # Rule matching (public helpers for tools built on the validator)
@@ -534,14 +529,14 @@ class STIXTemplateValidator:
                 refs.extend(STIXTemplateValidator._references_to_resolve(item, path))
         return refs
 
-    def _spec_errors(self, objects: List[Dict[str, Any]], stage: str) -> List[ProfileValidationError]:
+    def _spec_errors(self, objects: List[Dict[str, Any]]) -> List[ProfileValidationError]:
         if self.spec_validator is None or not objects:
             return []
         return [ProfileValidationError(
                     error_type='invalid_stix',
                     obj_type=v.obj_type,
                     stix_ids=[v.stix_id],
-                    details={'reason': v.message, 'stage': stage},
+                    details={'reason': v.message},
                 ) for v in self.spec_validator.validate_objects(objects)]
 
     def _build_object_set(self, envelope_objects: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Set[str], Dict[str, List[Dict[str, Any]]]]:
@@ -620,13 +615,13 @@ class STIXTemplateValidator:
 
     # -- Step 2 ----------------------------------------------------------
 
-    def _unresolved_error(self, ref: str, referrer: Dict[str, Any], reason: str) -> ProfileValidationError:
+    def _unresolved_error(self, ref: str, referrer: Dict[str, Any]) -> ProfileValidationError:
         return ProfileValidationError(
             error_type='unresolved_reference',
             obj_type=referrer['type'],
             stix_ids=[referrer['id']],
-            path=referrer['path'],
-            details={'reason': reason, 'unresolved_ref': ref},
+            paths=[referrer['path']],
+            additional_values=[ref],
         )
 
     def _handle_unresolved(self, all_objects: List[Dict[str, Any]], unresolved: Dict[str, List[Dict[str, Any]]],
@@ -638,7 +633,7 @@ class STIXTemplateValidator:
         if behavior == "forbidden":
             for ref in sorted(unresolved):
                 for referrer in unresolved[ref]:
-                    errors.append(self._unresolved_error(ref, referrer, 'unresolved_ref'))
+                    errors.append(self._unresolved_error(ref, referrer))
 
         elif behavior == "counted":
             for ref in sorted(unresolved):
@@ -664,7 +659,7 @@ class STIXTemplateValidator:
                     allowed.add(ref)
                 else:
                     for referrer in unresolved[ref]:
-                        errors.append(self._unresolved_error(ref, referrer, 'unresolved_type'))
+                        errors.append(self._unresolved_error(ref, referrer))
 
         return allowed
 
@@ -1034,12 +1029,12 @@ class STIXTemplateValidator:
             for stix_id in sorted(by_endpoint):
                 if len(by_endpoint[stix_id]) > limit:
                     errors.append(ProfileValidationError(
-                        error_type='forbidden_relationship',
+                        error_type='extra_relationships',
                         obj_type=_ref_type(stix_id),
                         rule_name=rule_name,
                         stix_ids=[stix_id],
-                        details={'reason': f'{side}_max', 'max': limit, 'found': len(by_endpoint[stix_id]),
-                                 'relationships': by_endpoint[stix_id]},
+                        additional_values=by_endpoint[stix_id],
+                        details={'side': side, 'max': limit, 'found': len(by_endpoint[stix_id])},
                     ))
         return errors
 
@@ -1052,8 +1047,7 @@ class STIXTemplateValidator:
         union of the values at all of its paths, so coverage, allow_additional and the targets
         are judged across every path together: with paths ["sample_ref", "analysis_sco_refs"] a
         file counts as referenced whether it is a sample, a result, or both. Errors about one
-        value carry that value's path; errors about the rule as a whole carry every path joined
-        with ", " in path and the list in details['paths'].
+        value carry that value's path in paths; errors about the rule as a whole carry every path.
         """
         errors: List[ProfileValidationError] = []
 
@@ -1063,8 +1057,6 @@ class STIXTemplateValidator:
             property_paths: List[str] = list(ref_rule["property_paths"])
             allow_additional = ref_rule.get("allow_additional", False)
             rule_name = embedded_rule_name(ref_rule)
-            all_paths = ", ".join(property_paths)
-            path_details = {'paths': property_paths} if len(property_paths) > 1 else {}
 
             full_set: Set[str] = set()
             for target_id in ref_rule.get('target_ids', []):
@@ -1090,8 +1082,7 @@ class STIXTemplateValidator:
                     else:
                         errors.append(ProfileValidationError(
                             error_type='forbidden_embedded', obj_type=obj.get('type', ''), rule_name=rule_name,
-                            stix_ids=[obj.get('id')], path=property_path,
-                            details={'reason': 'embedded reference fields must be a string or list of strings'}))
+                            stix_ids=[obj.get('id')], paths=[property_path]))
                         continue
 
                     extra = sorted({v for v in path_values if v not in full_set})
@@ -1101,7 +1092,7 @@ class STIXTemplateValidator:
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
                             stix_ids=[obj.get('id')],
-                            path=property_path,
+                            paths=[property_path],
                             additional_values=extra,
                         ))
                     values.extend(path_values)
@@ -1113,8 +1104,7 @@ class STIXTemplateValidator:
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
                             stix_ids=[obj.get('id')],
-                            path=all_paths,
-                            details=dict(path_details),
+                            paths=property_paths,
                         ))
                     continue
 
@@ -1128,9 +1118,8 @@ class STIXTemplateValidator:
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
                             stix_ids=[obj.get('id')],
-                            path=all_paths,
+                            paths=property_paths,
                             missing_references=missing,
-                            details=dict(path_details),
                         ))
 
             if coverage == "covered" and remaining_set:
@@ -1138,10 +1127,10 @@ class STIXTemplateValidator:
                 errors.append(ProfileValidationError(
                     error_type='missing_embedded',
                     obj_type=", ".join(source_types),
-                    path=all_paths,
+                    paths=property_paths,
                     rule_name=rule_name,
                     missing_references=sorted(remaining_set),
-                    details=dict(path_details, sources=[o.get('id') for o in sources]),
+                    details={'sources': [o.get('id') for o in sources]},
                 ))
 
         return errors

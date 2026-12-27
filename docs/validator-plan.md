@@ -170,7 +170,7 @@ New top-level property in `schema.json`, next to `resolve_external`:
 **Implementation notes:**
 - `counted` placeholders are added in the same aggregation step, so type counts already include them when the type stage runs.
 - Endpoint matching: an unresolved endpoint matches by type only (null ids match anything; otherwise its prefix type must have an `id_map` rule that gives one of the rule's ids).
-- New error detail `details.unresolved_ref` naming the id, so messages say which endpoint was missing.
+- `additional_values` names the id, so messages say which endpoint was missing.
 - The same setting should apply to embedded references (for example `sighting_of_ref` pointing outside the envelope), so Phase 4 uses it too.
 
 Examples (base: 2 incidents, 2 identities, 1 impact rule set):
@@ -187,15 +187,15 @@ Examples (base: 2 incidents, 2 identities, 1 impact rule set):
 | X8 | `allow_passthrough` true | same relationship satisfies rules 1 and 2 | none |
 | X9 | `allow_additional_relationships: false` | every relationship matched by a rule | one unmatched `related-to` (`forbidden_relationship`) |
 | X10 | `source_additional` / `target_additional` | allowed when true | incident to unlisted `malware` when false |
-| X11 | `source_max: 1` | one `impacts` per incident | two (`forbidden_relationship`) |
+| X11 | `source_max: 1` | one `impacts` per incident | two (`extra_relationships`) |
 | X12 | `property_rules` on relationships | `confidence` enum match | mismatch |
-| X13 | default (unset), `resolve_external: false` | all endpoints in the envelope | relationship to an identity not in the envelope (`forbidden_relationship`, `unresolved_ref` set) |
+| X13 | default (unset), `resolve_external: false` | all endpoints in the envelope | relationship to an identity not in the envelope (`forbidden_relationship`, `additional_values` set) |
 | X14 | `forbidden`, `resolve_external: false` | same as X13 | same as X13 |
 | X15 | `allowed`, not needed | rule is `partial`, unresolved target of an allowed type | none |
 | X16 | `allowed`, needed for coverage | unresolved relationship plus an in-envelope one that satisfies `full` | only the unresolved relationship exists, so `full` is unmet (`missing_relationship`) |
 | X17 | `allowed`, type rules | unresolved type listed and under its `max_count` | unresolved type has `max_count: 0`, or is unlisted with `allow_additional: false` |
 | X18 | `counted` | unresolved identity counts toward identity `min_count: 1` and fills `full` coverage | pushes identity over `max_count: 1`; target rule has `property_rules`, so it can't be filled |
-| X19 | `resolve_external: true`, placeholder store, unset behaviour | all endpoints in the envelope | relationship to an identity not in the envelope; store is queried and nothing resolves (`forbidden_relationship`, `unresolved_ref` set) |
+| X19 | `resolve_external: true`, placeholder store, unset behaviour | all endpoints in the envelope | relationship to an identity not in the envelope; store is queried and nothing resolves (`forbidden_relationship`, `additional_values` set) |
 | X20 | `resolve_external` on vs off, same envelope | both give the same result with the placeholder; a test double for the store records that it was called only when on | none |
 | X21 | `resolve_external: true`, placeholder, `allowed` | unresolved relationship not required | unresolved relationship required for coverage |
 | X22 | `resolve_external: true`, placeholder, `counted` | unresolved placeholder fills a count | placeholder exceeds `max_count` |
