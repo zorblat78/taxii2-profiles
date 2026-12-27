@@ -142,6 +142,7 @@
         {
           "property_path": "name",
           "name": "Attack Pattern Name",
+          "type": "text_short",
           "details": "The technique that was seen, for example \"Spearphishing Link\". Use the ATT&CK name if there is one."
         }
       ]
@@ -155,6 +156,7 @@
         {
           "property_path": "value",
           "name": "Email Address",
+          "type": "text_short",
           "details": "An email address involved in the activity, for example the sender of a phishing email."
         }
       ]
@@ -168,6 +170,7 @@
         {
           "property_path": "user_id",
           "name": "Account ID",
+          "type": "text_short",
           "details": "The account's identifier on its system, such as a username or account number."
         }
       ]
@@ -181,16 +184,19 @@
         {
           "property_path": "first_observed",
           "name": "First Seen",
+          "type": "timestamp",
           "details": "When the activity was first seen (UTC)."
         },
         {
           "property_path": "last_observed",
           "name": "Last Seen",
+          "type": "timestamp",
           "details": "When the activity was last seen (UTC). Use the first-seen time if it was seen once."
         },
         {
           "property_path": "number_observed",
           "name": "Times Seen",
+          "type": "integer",
           "details": "How many times the activity was seen in that period."
         }
       ]
@@ -210,11 +216,13 @@
         {
           "property_path": "name",
           "name": "Report Title",
+          "type": "text_short",
           "details": "A title for the report that holds these sightings."
         },
         {
           "property_path": "published",
           "name": "Publication Date",
+          "type": "timestamp",
           "details": "When this report is published, as a UTC timestamp. It defaults to the time you started."
         }
       ]

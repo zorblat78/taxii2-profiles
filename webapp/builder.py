@@ -38,6 +38,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from validator import RuleMatches
+
 from . import introspect, stixschema
 from .documents import describe, get_objects, get_path, is_single_ref_path
 
@@ -308,7 +310,7 @@ class Slot:
 
     @property
     def rule_name(self) -> Optional[str]:
-        """The rule's name, as errors and matches use it (None without a rule)."""
+        """The rule's name, for display (None without a rule)."""
         return self.rule.get('name', '<unnamed>') if self.rule else None
 
     @property
@@ -497,9 +499,7 @@ class Context:
         self.timestamp = _timestamp(timestamp)
         self.objects = [copy.deepcopy(o) for o in get_objects(document)] if document is not None else []
         # which uploaded objects already match which rules (empty when building from scratch)
-        self.matches = validator.match_rules(self.objects) if self.objects else {
-            'ids_by_rule_id': {}, 'ids_by_rule_name': {}, 'rule_of_object': {}, 'relationships_by_rule': {},
-            'unmatched': {}}
+        self.matches = validator.match_rules(self.objects) if self.objects else RuleMatches()
         self.author_required, self.author_targets = _required_ref(validator, 'created_by_ref')
         self.marking_required, _ = _required_ref(validator, 'object_marking_refs')
         self.slots = self._slots()
@@ -552,15 +552,16 @@ class Context:
             author.role = 'author'
             slots.insert(0, author)
 
-        by_rule = self.matches.get('ids_by_rule_name', {})
-        unmatched = {i for ids in (self.matches.get('unmatched') or {}).values() for i in ids}
+        by_rule = self.matches.ids_by_rule
+        unmatched = {i for ids in self.matches.unmatched.values() for i in ids}
         choices = self.answers.get('rule_choice') or {}
         for s in slots:
             if s.rule is not None:
-                s.existing = list(by_rule.get(s.obj_type, {}).get(s.rule_name, []))
+                rule_key = v.rule_key(s.rule)
+                s.existing = list(by_rule.get(s.obj_type, {}).get(rule_key, []))
                 # uploaded objects the person said are meant for this rule count toward it
-                s.existing += [i for i, name in choices.items()
-                               if i in unmatched and name == s.rule_name and i.startswith(s.obj_type + '--')]
+                s.existing += [i for i, choice in choices.items()
+                               if i in unmatched and choice == rule_key]
         return slots
 
     @property
@@ -750,7 +751,7 @@ def _unmatched_steps(ctx: Context) -> List[Dict[str, Any]]:
     index = {o.get('id'): o for o in ctx.objects}
     choices = ctx.answers.get('rule_choice') or {}
     fixes = ctx.answers.get('fixes') or {}
-    for obj_type, ids in (ctx.matches.get('unmatched') or {}).items():
+    for obj_type, ids in ctx.matches.unmatched.items():
         for stix_id in ids:
             obj = index.get(stix_id)
             if obj is None:
@@ -758,15 +759,15 @@ def _unmatched_steps(ctx: Context) -> List[Dict[str, Any]]:
             rules = v.object_property_map.get(obj_type, [])
             # the rules it is closest to (fewest failed checks) are offered first
             ranked = sorted(rules, key=lambda r: sum(len(x) for x in v.id_rule_failures(obj, r).values()))
-            chosen_name = choices.get(stix_id)
-            chosen = next((r for r in rules if r.get('name') == chosen_name), None)
+            # answers name the rule by its unique key; two rules can share a name
+            chosen = next((r for r in rules if v.rule_key(r) == choices.get(stix_id)), None)
             step = {
                 'key': f'fix:{stix_id}', 'kind': 'fix', 'id': stix_id, 'type': obj_type,
                 'title': f"Which rule is {_label(obj)} meant to match?",
                 'help': 'It matches none of the rules for its type. Pick one to see what it is missing, or leave it as it is.',
-                'options': [{'value': r.get('name'), 'label': r.get('name'),
+                'options': [{'value': v.rule_key(r), 'label': r.get('name'),
                              'help': r.get('description', '')} for r in ranked],
-                'value': chosen.get('name') if chosen else '',
+                'value': v.rule_key(chosen) if chosen else '',
                 'fields': [], 'values': {},
             }
             if chosen:
@@ -964,7 +965,7 @@ class Linker:
         })
         return value
 
-    def matches(self) -> Dict[str, Any]:
+    def matches(self) -> RuleMatches:
         """Run the validator's rule matching over the current objects (they change as links are made)."""
         return self.v.match_rules(self.objects)
 
@@ -1000,10 +1001,10 @@ class Linker:
         relationship_type (else related-to) and any single-valued enum properties it requires.
         """
         m = self.matches()
-        by_rule_id = m['ids_by_rule_id']
+        by_rule_id = m.ids_by_rule_id
         index = self.index()
         for rule in self.v.relationship_rules:
-            name = rule.get('name', '<unnamed>')
+            name, rule_key = rule.get('name', '<unnamed>'), self.v.rule_key(rule)
             if rule.get('source_ids') is None or rule.get('target_ids') is None:
                 continue
             src_cov, tgt_cov = rule.get('source_coverage'), rule.get('target_coverage')
@@ -1014,7 +1015,7 @@ class Linker:
             if not sources or not targets:
                 continue
             existing = {(index[r]['source_ref'], index[r]['target_ref'])
-                        for r in m['relationships_by_rule'].get(name, []) if r in index}
+                        for r in m.relationships_by_rule.get(rule_key, []) if r in index}
             wanted: List[Tuple[str, str]] = []
             if src_cov == 'full' or tgt_cov == 'full':
                 if src_cov == 'full':
@@ -1026,7 +1027,7 @@ class Linker:
                 for s in sources:
                     if not any(p[0] == s for p in have):
                         options = [t for t in targets if t != s]
-                        t = self.choose(f"rel:{name}:{s}", name,
+                        t = self.choose(f"rel:{rule_key}:{s}", name,
                                         f"Which object does {_label(index[s])} {rule.get('relationship_type') or 'relate to'}?",
                                         options, options[0] if options else None)
                         if t:
@@ -1036,7 +1037,7 @@ class Linker:
                 for t in targets:
                     if not any(p[1] == t for p in have):
                         options = [s for s in sources if s != t]
-                        s = self.choose(f"rel:{name}:{t}:source", name,
+                        s = self.choose(f"rel:{rule_key}:{t}:source", name,
                                         f"Which object {rule.get('relationship_type') or 'relates to'} {_label(index[t])}?",
                                         options, options[0] if options else None)
                         if s:
@@ -1047,7 +1048,7 @@ class Linker:
                     continue
                 rel = {
                     'type': 'relationship', 'spec_version': '2.1',
-                    'id': self.ctx.stix_id('relationship', f'rel|{name}|{s}|{t}'),
+                    'id': self.ctx.stix_id('relationship', f'rel|{rule_key}|{s}|{t}'),
                     'created': self.ctx.timestamp, 'modified': self.ctx.timestamp,
                     'relationship_type': rule.get('relationship_type') or 'related-to',
                     'source_ref': s, 'target_ref': t,
@@ -1073,10 +1074,10 @@ class Linker:
         source, asking which one.
         """
         m = self.matches()
-        by_rule_id = m['ids_by_rule_id']
+        by_rule_id = m.ids_by_rule_id
         index = self.index()
         for rule in self.v.embedded_references:
-            name = introspect.embedded_rule_name(rule)
+            name, rule_key = introspect.embedded_rule_name(rule), self.v.rule_key(rule)
             paths = list(rule['property_paths'])
             if any(p in ('created_by_ref', 'object_marking_refs') for p in paths):
                 continue
@@ -1106,7 +1107,7 @@ class Linker:
                         continue
                     if coverage == 'covered' and optional and not free:
                         continue
-                    value = self.choose(f"emb:{name}:{o['id']}", name, f"{path} of {_label(o)}", options, default)
+                    value = self.choose(f"emb:{rule_key}:{o['id']}", name, f"{path} of {_label(o)}", options, default)
                     if value:
                         _set_path(o, path, value)
                         used.add(value)
@@ -1126,7 +1127,7 @@ class Linker:
                 if t in listed:
                     continue
                 options = [o['id'] for o in sources if o['id'] != t]
-                chosen = self.choose(f"emb:{name}:{t}", name, f"Which object lists {_label(index[t])} in {path}?",
+                chosen = self.choose(f"emb:{rule_key}:{t}", name, f"Which object lists {_label(index[t])} in {path}?",
                                      options, options[0] if options else None)
                 if chosen:
                     o = index[chosen]
@@ -1179,7 +1180,7 @@ def generate(ctx: Context) -> Dict[str, Any]:
     for step in steps:
         if step['kind'] == 'fix' and step['value']:
             obj = next(o for o in objects if o.get('id') == step['id'])
-            rule = next(r for r in v.object_property_map.get(step['type'], []) if r.get('name') == step['value'])
+            rule = v.rule_by_key[step['value']]
             fields = fields_for(v, step['type'], rule, ctx.extension_dir)
             needed = set(step['needed'])
             # answers the person changed, compared with the object as uploaded
@@ -1290,12 +1291,12 @@ def _operations(ctx: Context, objects: List[Dict[str, Any]]) -> List[Dict[str, A
 
 def supply_as_stix(ctx: Context, errors: List[Dict[str, Any]]) -> List[int]:
     """Indexes of errors that concern rules the wizard does not ask about (not in question_order)."""
-    asked_rules = {(s.obj_type, s.rule_name) for s in ctx.slots}
+    asked_rules = {ctx.validator.rule_key(s.rule) for s in ctx.slots if s.rule}
     asked_types = {s.obj_type for s in ctx.slots}
     out = []
     for i, err in enumerate(errors):
-        et, ot, rn = err.get('error_type'), err.get('obj_type'), err.get('rule_name')
-        if et == 'no_match' and (ot, rn) not in asked_rules:
+        et, ot = err.get('error_type'), err.get('obj_type')
+        if et == 'no_match' and err.get('rule_key') not in asked_rules:
             out.append(i)
         elif et == 'missing_type' and ot not in asked_types:
             out.append(i)

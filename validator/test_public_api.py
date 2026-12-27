@@ -1,10 +1,14 @@
-"""Tests for the public helpers tools can build on (last_matches, match_rules, property_rule_holds,
+"""Tests for the public helpers tools can build on (matches, match_rules, property_rule_holds,
 relationship_matches_rule, types_for_rule_ids), the candidate ids added to error details, and the
 optional template name and description."""
 
 import json
 from pathlib import Path
 
+import pytest
+from jsonschema import ValidationError
+
+from validator.QuestionTypes import is_list_property, permitted_question_types
 from validator.STIXTemplateValidator import STIXTemplateValidator
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -33,29 +37,30 @@ def only(errors, error_type):
 def test_match_rules_first_match_wins():
     validator, doc = case('R1_first_match_wins', 'reject_two_orgs.json')
     result = validator.match_rules(doc)
-    orgs = result['ids_by_rule_name']['identity']['organizations']
+    orgs = result.ids_by_rule['identity']['identity 1']
     assert len(orgs) == 2
-    assert result['ids_by_rule_name']['identity']['anyone else'] == []
-    assert result['ids_by_rule_id']['org'] == orgs
-    assert all(result['rule_of_object'][i] == 'organizations' for i in orgs)
-    assert result['unmatched']['identity'] == []
+    assert result.ids_by_rule['identity']['identity 2'] == []
+    assert result.ids_by_rule_id['org'] == orgs
+    assert all(result.rules_of_object[i] == ['identity 1'] for i in orgs)
+    assert result.unmatched['identity'] == []
 
 
 def test_match_rules_reports_unmatched_objects():
     validator, doc = case('R5_id_required', 'reject_person.json')
     result = validator.match_rules(doc)
-    assert result['unmatched']['identity'] == ['identity--5d92a0dc-41e6-587b-8305-159e68aea1ce']
-    assert 'identity--5d92a0dc-41e6-587b-8305-159e68aea1ce' not in result['rule_of_object']
+    assert result.unmatched['identity'] == ['identity--5d92a0dc-41e6-587b-8305-159e68aea1ce']
+    assert 'identity--5d92a0dc-41e6-587b-8305-159e68aea1ce' not in result.rules_of_object
 
 
 def test_match_rules_relationships_and_passthrough():
     validator, doc = case('X7_passthrough_false', 'reject.json')
     result = validator.match_rules(doc)
-    first, second = [r['name'] for r in validator.relationship_rules]
-    assert len(result['relationships_by_rule'][first]) == 1
-    assert result['relationships_by_rule'][second] == []
+    first, second = [validator.rule_key(r) for r in validator.relationship_rules]
+    assert (first, second) == ('relationship 1', 'relationship 2')
+    assert len(result.relationships_by_rule[first]) == 1
+    assert result.relationships_by_rule[second] == []
     for rule_id in validator.relationship_rules[0].get('ids', []):
-        assert result['ids_by_rule_id'][rule_id] == result['relationships_by_rule'][first]
+        assert result.ids_by_rule_id[rule_id] == result.relationships_by_rule[first]
 
 
 def test_match_rules_agrees_with_validation_on_examples():
@@ -67,7 +72,7 @@ def test_match_rules_agrees_with_validation_on_examples():
     result = validator.match_rules(doc)
     for obj_type, rules in validator.object_property_map.items():
         for rule in rules:
-            assert len(result['ids_by_rule_name'][obj_type][rule['name']]) >= rule.get('min_count', 1)
+            assert len(result.ids_by_rule[obj_type][validator.rule_key(rule)]) >= rule.get('min_count', 1)
 
 
 def test_property_and_relationship_helpers():
@@ -175,24 +180,61 @@ def test_validation_records_matches():
                 continue
             doc = load_json(doc_path)
             errors = validator.validate_stix_document(doc)
-            if validator.last_matches is None:
+            if validator.matches is None:
                 assert errors and all(e.error_type in ('invalid_stix', 'object_limit_exceeded', 'forbidden_type', 'extra_matches',
                                                        'missing_type', 'unresolved_reference') for e in errors), \
                     f"{case_dir.name}/{doc_path.name}"
                 continue
-            assert validator.last_matches == validator.match_rules(doc), f"{case_dir.name}/{doc_path.name}"
+            assert validator.matches == validator.match_rules(doc), f"{case_dir.name}/{doc_path.name}"
             checked += 1
     assert checked > 50
 
 
-def test_last_matches_reset_on_early_stop():
+def test_matches_reset_on_early_stop():
     validator, doc = case('T9_minimal_schema', 'accept.json') if (CASES_DIR / 'T9_minimal_schema').exists() \
         else case('P1_enum', 'accept.json')
     assert validator.validate_stix_document(doc) == []
-    assert validator.last_matches is not None
+    assert validator.matches is not None
     validator.validate_stix_document([{'type': 'indicator', 'id': 'not-an-id'}])
-    assert validator.last_matches is None
+    assert validator.matches is None
 
+
+
+def test_match_rules_leaves_the_validation_matches_alone():
+    validator, doc = case('P1_enum', 'accept.json')
+    assert validator.validate_stix_document(doc) == []
+    kept = validator.matches
+    assert kept.rules_of_object
+    assert validator.match_rules([]) != kept
+    assert validator.matches is kept
+    validator.validate_stix_document(doc)
+    assert validator.matches is not kept and validator.matches == kept
+
+
+def test_passthrough_relationship_lists_every_rule_it_matched():
+    """With allow_passthrough a relationship goes on to later rules, so it can match several."""
+    profile = load_json(CASES_DIR / 'X7_passthrough_false' / 'profile.json')
+    profile['relationship_rules'][0]['allow_passthrough'] = True
+    validator = STIXTemplateValidator(load_json(SCHEMA_PATH), profile, extension_dir=ROOT_DIR / 'extensions')
+    result = validator.match_rules(load_json(CASES_DIR / 'X7_passthrough_false' / 'reject.json'))
+    [rel_id] = result.relationships_by_rule['relationship 1']
+    assert result.relationships_by_rule['relationship 2'] == [rel_id]
+    assert result.rules_of_object[rel_id] == ['relationship 1', 'relationship 2']
+
+
+def test_rules_sharing_a_name_keep_their_own_matches():
+    profile = load_json(CASES_DIR / 'R1_first_match_wins' / 'profile.json')
+    for rule in profile['object_limits']['identity']['id_map']:
+        rule['name'] = 'same name'
+    validator = STIXTemplateValidator(load_json(SCHEMA_PATH), profile, extension_dir=ROOT_DIR / 'extensions')
+    doc = load_json(CASES_DIR / 'R1_first_match_wins' / 'reject_two_orgs.json')
+    err = only(validator.validate_stix_document(doc), 'no_match')
+    by_rule = validator.matches.ids_by_rule['identity']
+    assert [len(by_rule[k]) for k in ('identity 1', 'identity 2')] == [2, 0]
+    # the error shows the name and carries the key of the rule that is really short
+    assert (err.rule_name, err.rule_key) == ('same name', 'identity 2')
+    assert err.to_dict()['rule_key'] == 'identity 2' and 'identity 2' not in err.message
+    assert validator.rule_by_key[err.rule_key] is profile['object_limits']['identity']['id_map'][1]
 
 
 def test_no_match_candidates_explain_failures():
@@ -202,10 +244,11 @@ def test_no_match_candidates_explain_failures():
     assert err.details['candidates']
     rule = next(r for r in validator.object_property_map['identity'] if r['name'] == err.rule_name)
     by_id = {o['id']: o for o in doc.get('objects', doc) if isinstance(o, dict)}
-    rule_of = validator.last_matches['rule_of_object']
+    rule_of = validator.matches.rules_of_object
     for c in err.details['candidates']:
         assert set(c) == {'id', 'matched_rule', 'missing_extensions', 'failed_properties'}
-        assert c['matched_rule'] == rule_of.get(c['id'])
+        owner = rule_of.get(c['id'])
+        assert c['matched_rule'] == (validator.rule_by_key[owner[0]]['name'] if owner else None)
         obj = by_id[c['id']]
         for key, prule in rule.get('property_rules', {}).items():
             assert (key in c['failed_properties']) != validator.property_rule_holds(obj, key, prule)
@@ -218,6 +261,7 @@ def test_unmatched_object_lists_closest_rules():
     names = [r['name'] for r in validator.object_property_map[err.obj_type]]
     closest = err.details['closest_rules']
     assert sorted(c['rule_name'] for c in closest) == sorted(names)
+    assert all(validator.rule_by_key[c['rule_key']]['name'] == c['rule_name'] for c in closest)
     sizes = [len(c['failed_properties']) + len(c['missing_extensions']) for c in closest]
     assert sizes == sorted(sizes) and all(s > 0 for s in sizes)
 
@@ -297,6 +341,142 @@ def test_a_scale_name_must_be_defined_in_scale_mappings():
         with pytest.raises(ValidationError) as err:
             STIXTemplateValidator(load_json(SCHEMA_PATH), broken)
         assert text in str(err.value)
+
+
+# -- question types ------------------------------------------------------------------------
+
+INCIDENT_EXT = 'extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126'
+
+
+@pytest.mark.parametrize('obj_type, path, types', [
+    ('identity', 'name', {'text_short', 'text_long'}),
+    ('identity', 'identity_class', {'text_short'}),  # open vocabulary
+    ('incident', 'created_by_ref', {'text_short'}),  # identifier
+    ('incident', 'confidence', {'integer', 'scale'}),  # from the common properties
+    ('location', 'latitude', {'float', 'scale'}),
+    ('malware', 'is_family', {'boolean'}),
+    ('report', 'published', {'timestamp'}),
+    ('artifact', 'payload_bin', {'binary'}),
+    ('file', 'magic_number_hex', {'hex'}),
+    ('file', 'hashes', set()),  # a dictionary
+    # a list permits what its elements do
+    ('identity', 'roles', {'text_short', 'text_long'}),
+    ('identity', 'sectors', {'text_short'}),  # a list of open vocabulary values
+    ('report', 'object_refs', {'text_short'}),
+    ('identity', 'external_references', set()),
+    ('identity', 'external_references.external_id', {'text_short', 'text_long'}),
+    # extensions: a property extension, a type an extension defines, its predefined extensions, a core one
+    ('incident', INCIDENT_EXT + '.determination', {'text_short'}),
+    ('incident', INCIDENT_EXT + '.criticality', {'integer', 'scale'}),
+    ('event', 'start_time', {'timestamp'}),
+    ('impact', 'extensions.economic-ext.min_amount', {'float', 'scale'}),
+    ('file', 'extensions.pdf-ext.is_optimized', {'boolean'}),
+    # no schema says
+    ('identity', 'x_custom', None),
+    ('x-custom-type', 'name', None),
+])
+def test_question_types_a_property_permits(obj_type, path, types):
+    assert permitted_question_types(obj_type, path, str(ROOT_DIR / 'extensions')) == types
+
+
+def _question_errors(question, obj_type='identity', extension_dir=ROOT_DIR / 'extensions'):
+    """The errors for a template that asks one question, [] if it is valid."""
+    template = {"object_limits": {obj_type: {"min_count": 1, "id_map": [{"name": "r", "ids": ["r"]}]}},
+                "scale_mappings": {"S": [{"name": "All", "min_value": 0, "default_value": 50, "max_value": 100}]},
+                "question_order": [{"id": "r", "type": obj_type,
+                                    "subquestions": [{"name": "Q", "details": "d", **question}]}]}
+    try:
+        STIXTemplateValidator(load_json(SCHEMA_PATH), template, extension_dir=extension_dir)
+    except ValidationError as err:
+        return err.message.splitlines()[1:]
+    return []
+
+
+def test_a_question_type_must_fit_its_property():
+    where = "question_order entry 1 (identity 'r'): subquestion 'Q' "
+    assert _question_errors({'property_path': 'name', 'type': 'text_long'}) == []
+    assert _question_errors({'property_path': 'name', 'type': 'integer'}) == [
+        where + "has type 'integer', but name permits only: text_long, text_short."]
+    assert _question_errors({'property_path': 'identity_class', 'type': 'text_long'}) == [
+        where + "has type 'text_long', but identity_class permits only: text_short."]
+    assert _question_errors({'property_path': 'external_references', 'type': 'text_short'}) == [
+        where + "is for external_references, which holds an object; no question type can fill it in."]
+
+
+def test_a_scale_question_needs_a_number():
+    assert _question_errors({'property_path': 'confidence', 'type': 'scale', 'scale_name': 'S'}) == []
+    assert "has type 'scale', but name permits only" in _question_errors(
+        {'property_path': 'name', 'type': 'scale', 'scale_name': 'S'})[0]
+
+
+@pytest.mark.parametrize('obj_type, path, value, fits', [
+    ('identity', 'identity_class', 'organization', True),
+    ('identity', 'identity_class', 5, False),
+    ('identity', 'confidence', 50, True),
+    ('identity', 'confidence', 50.5, False),
+    ('identity', 'confidence', 'high', False),
+    ('location', 'latitude', 50, True),
+    ('malware', 'is_family', 'true', False),
+    ('malware', 'is_family', True, True),
+    ('malware', 'is_family', False, True),
+    ('malware', 'is_family', 1, False),
+    ('identity', 'confidence', True, False),
+    ('identity', 'name', True, False),
+    ('identity', 'external_references', 'x', False),
+    ('identity', 'x_custom', 5, True),
+])
+def test_a_fixed_question_needs_a_value_the_property_can_hold(obj_type, path, value, fits):
+    errors = _question_errors({'property_path': path, 'type': 'fixed', 'default_value': value}, obj_type)
+    assert (errors == []) == fits, errors
+
+
+def test_extension_questions_are_not_checked_without_the_extension_schema():
+    question = {'property_path': INCIDENT_EXT + '.determination', 'type': 'integer'}
+    assert len(_question_errors(question, 'incident')) == 1
+    assert _question_errors(question, 'incident', extension_dir=None) == []
+
+
+def test_every_question_must_have_a_type():
+    assert any("'type' is a required property" in e for e in _question_errors({'property_path': 'name'}))
+    assert _question_errors({'property_path': 'name', 'type': None}) != []
+
+
+@pytest.mark.parametrize('obj_type, path, is_list', [
+    ('identity', 'sectors', True),
+    ('report', 'object_refs', True),
+    ('incident', INCIDENT_EXT + '.incident_types', True),
+    ('event', 'event_types', True),
+    ('identity', 'name', False),
+    ('incident', INCIDENT_EXT + '.determination', False),
+    ('identity', 'external_references.external_id', False),  # one value inside each element
+])
+def test_is_list_must_agree_with_the_property(obj_type, path, is_list):
+    assert is_list_property(obj_type, path, str(ROOT_DIR / 'extensions')) == is_list
+    question = {'property_path': path, 'type': 'text_short'}
+    assert (_question_errors({**question, 'is_list': True}, obj_type) == []) == is_list
+    # left out means false, so a list has to say it is one
+    assert (_question_errors({**question, 'is_list': False}, obj_type) == []) == (not is_list)
+    assert (_question_errors(question, obj_type) == []) == (not is_list)
+
+
+def test_is_list_errors_say_what_to_change():
+    where = "question_order entry 1 (identity 'r'): subquestion 'Q' "
+    assert _question_errors({'property_path': 'sectors', 'type': 'text_short'}) == [
+        where + "is for sectors, which holds a list; it needs is_list set to true."]
+    assert _question_errors({'property_path': 'name', 'type': 'text_short', 'is_list': True}) == [
+        where + "has is_list set to true, but name holds a single value."]
+
+
+def test_a_fixed_list_question_gives_one_element():
+    question = {'property_path': 'sectors', 'type': 'fixed', 'is_list': True}
+    assert _question_errors({**question, 'default_value': 'defense'}) == []
+    assert _question_errors({**question, 'default_value': 5}) != []
+
+
+def test_is_list_is_not_checked_for_a_property_no_schema_declares():
+    for is_list in (True, False):
+        assert _question_errors({'property_path': 'x_custom', 'type': 'text_short', 'is_list': is_list}) == []
+
 
 # -- embedded references infer their shape -------------------------------------------------
 

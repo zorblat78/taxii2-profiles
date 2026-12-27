@@ -21,6 +21,8 @@ class ProfileValidationError:
         obj_type: str - the STIX object type the rule applies to.
         rule_name: str - the profile rule that failed, empty when no single rule is behind the error
                    (a type limit or a profile-wide setting).
+        rule_key: str - the unique internal key of that rule ("identity 2"), empty when rule_name is. Rule names can
+                  repeat, so look the rule up with this (validator.rule_by_key) and show rule_name.
         stix_ids: List[str] - ids of the STIX objects at fault: one for most errors, every counted object for
                   'extra_matches', none when something is missing. Objects that are only involved, or could be
                   part of a fix, are listed in details instead.
@@ -61,6 +63,7 @@ class ProfileValidationError:
         missing_references: Optional[List[str]] = None,
         additional_values: Optional[List[str]] = None,
         details: Optional[Dict[str, Any]] = None,
+        rule_key: str = "",
     ):
         """Initialize a `ProfileValidationError`.
 
@@ -73,6 +76,7 @@ class ProfileValidationError:
             missing_references: List of STIX ids that are required but not referenced.
             additional_values: List of values that are not allowed.
             details: Optional mapping with extra context (counts, paths, etc.).
+            rule_key: The unique key of the profile rule that failed (STIXTemplateValidator.rule_key).
 
         Raises:
             ValueError: if `error_type` is not one of `VALID_ERROR_TYPES`.
@@ -84,6 +88,7 @@ class ProfileValidationError:
         self.error_type = error_type
         self.obj_type = obj_type
         self.rule_name = rule_name
+        self.rule_key = rule_key
         self.stix_ids = [i for i in (stix_ids or []) if i]
         self.paths = list(paths or [])
         self.missing_references = list(missing_references or [])
@@ -206,6 +211,7 @@ class ProfileValidationError:
                 self.error_type == value.error_type and
                 self.obj_type == value.obj_type and
                 self.rule_name == value.rule_name and
+                self.rule_key == value.rule_key and
                 self.stix_ids == value.stix_ids and
                 self.paths == value.paths and
                 self.missing_references == value.missing_references and
@@ -236,6 +242,7 @@ class ProfileValidationError:
             'error_type': self.error_type,
             'obj_type': self.obj_type,
             'rule_name': self.rule_name,
+            'rule_key': self.rule_key,
             'stix_ids': self.stix_ids,
             'paths': self.paths,
             'missing_references': self.missing_references,

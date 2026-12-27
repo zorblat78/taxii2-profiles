@@ -97,6 +97,32 @@ def test_suggested_fix_makes_submission_pass(case, document, label):
     assert preview['result']['status'] == 'pass', preview['result'].get('errors')
 
 
+def _without_names(result):
+    """What each error's guidance does, leaving out the text that shows rule names and the ids and
+    times made up for new objects."""
+    def ops(fixes):
+        out = []
+        for op in (o for f in fixes for o in f['operations']):
+            op = dict(op)
+            if op['op'] == 'add_object':
+                op['object'] = {k: v for k, v in op['object'].items() if k not in ('id', 'created', 'modified')}
+            out.append(op)
+        return out
+    return [(e['error_type'], e['rule_key'], e['stix_ids'], ops(e['guidance']['fixes']),
+             [(o.get('id'), len(o['lines']), ops(o['fixes'])) for o in e['guidance']['options']],
+             len(e['guidance']['lines'])) for e in result['errors']]
+
+
+@pytest.mark.parametrize('name,profile,document,options,run', REJECTS, ids=_ids(REJECTS))
+def test_guidance_is_the_same_when_every_rule_shares_a_name(name, profile, document, options, run):
+    prof, doc = load_json(profile), load_json(document)
+    expected = _without_names(service.validate(prof, doc, options))
+    rules = [r for limits in prof.get('object_limits', {}).values() for r in limits.get('id_map', [])]
+    for rule in rules + prof.get('relationship_rules', []) + prof.get('embedded_references', []):
+        rule['name'] = 'same name'
+    assert _without_names(service.validate(prof, doc, options)) == expected
+
+
 def test_every_error_type_has_guidance_and_a_heading():
     """A new validator error type needs a guidance builder and a heading on the website."""
     types = ProfileValidationError.VALID_ERROR_TYPES

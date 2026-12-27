@@ -123,7 +123,7 @@ type whose `ids` holds the id, the same first-match-wins order the validator use
 step of the wizard, in the listed order, with the rule's `description` shown as help.
 
 An entry can also have a `name` for the step (for example "Impacted Organization" instead of the
-rule name) and `subquestions`, each `{"property_path", "name", "details"}`, that word the questions:
+rule name) and `subquestions`, each `{"type", "property_path", "name", "details"}`, that word the questions:
 the field at `property_path` is shown as `name` with `details` as its help (the STIX description
 stays one click away), and those fields are asked first, in that order. A value asked inside a list
 of objects is named `<path>.<name>`, for example `external_references.external_id` for a CAGE code.
@@ -132,7 +132,9 @@ name a property that neither STIX nor the rule requires, such as `description`, 
 `start_time` or `extensions.confidentiality-ext.record_count`: it is asked as an optional question,
 marked "(optional)". An optional question starts empty (no default, not even for timestamps), and
 when it is left unanswered the property is left out of the object; it is never written as null. A
-subquestion for a property no schema defines is reported as a profile warning and not shown.
+subquestion for a property no schema defines is reported as a profile warning and not shown. The
+validator checks that each `type` and `is_list` fits its property (see `validator/README.md`). The wizard does not
+read `type`, `is_list` or `default_value` yet: it works out each input from the STIX schemas.
 
 - **What is asked.** What STIX or the profile requires, plus the optional questions the entry's
   subquestions name: STIX-required properties (read from the
@@ -158,8 +160,8 @@ subquestion for a property no schema defines is reported as a profile warning an
   type. Choosing an entry stores its `default_value`; a value already in an upload shows as the entry
   whose `min_value`–`max_value` range holds it. An entry whose `default_value`, `min_value` and
   `max_value` are all null (such as "Not Specified") leaves the property out of the STIX; for a
-  property STIX requires it is shown but cannot be chosen. A scale on a field that is not a number,
-  and ranges that overlap within a scale, are profile warnings.
+  property STIX requires it is shown but cannot be chosen. A scale on a field that is not a number
+  is a profile error, and ranges that overlap within a scale are a profile warning.
 - **How many.** Each step starts with the rule's `min_count` objects. Rules with `min_count` 0 start
   empty behind **Add more**, and **Add another** stops at the rule's `max_count`. The type's own
   limits in `object_limits` apply across every step of that type, counting objects already in an
@@ -277,7 +279,7 @@ Outside `webapp/`, `lambda/lambda_function.py` is the AWS Lambda entry point and
 ## What the app uses from the library
 
 Besides `validate_stix_document`, the guidance uses the rule matches that call records in
-`validator.last_matches` (so nothing is matched twice), the validator's public helpers
+`validator.matches` (so nothing is matched twice), the validator's public helpers
 (`property_rule_holds`, `relationship_matches_rule`, `types_for_rule_ids`) and the
 details carried by errors (`no_match` `candidates` with their failing checks, `unmatched_object` `closest_rules`, `related_errors`, the counted objects in `extra_matches` `stix_ids`,
 the counted relationships in `extra_relationships` `additional_values`, covered `missing_embedded` `sources`). See

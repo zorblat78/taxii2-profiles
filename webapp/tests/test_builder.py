@@ -133,7 +133,7 @@ def test_subquestions_also_word_the_questions_about_uploaded_objects():
     document = load(STIX / 'incident_ransom_report.json')
     identity = next(o for o in document['objects'] if o['type'] == 'identity')
     del identity['external_references']
-    steps = plan(profile('basic_incident_schema'), document, {'rule_choice': {identity['id']: 'CAGE Identity'}})['steps']
+    steps = plan(profile('basic_incident_schema'), document, {'rule_choice': {identity['id']: 'identity 1'}})['steps']
     assert steps[0]['needed'] == ['external_references']
     assert next(f['label'] for f in steps[0]['fields'] if f['path'] == 'external_references') == 'CAGE Code'
 
@@ -141,7 +141,7 @@ def test_subquestions_also_word_the_questions_about_uploaded_objects():
 def test_a_subquestion_for_a_field_that_is_not_asked_is_a_warning():
     template = copy.deepcopy(profile('sighting'))
     template['question_order'][0]['subquestions'].append(
-        {'property_path': 'no_such_property', 'name': 'Nothing', 'details': 'No schema defines it.'})
+        {'property_path': 'no_such_property', 'name': 'Nothing', 'type': 'text_short', 'details': 'No schema defines it.'})
     assert plan(template)['warnings'] == [
         "question_order entry 1 (attack-pattern 'attack'): subquestion 'Nothing' is for no_such_property, which the "
         "wizard does not ask; it is not shown."]
@@ -357,6 +357,15 @@ def test_an_upload_only_asks_for_what_is_missing():
     assert len(result['changes']) == 1
 
 
+def test_impact_rules_sharing_a_name_keep_their_own_uploaded_objects():
+    template = profile('basic_incident_schema')
+    document = load(STIX / 'incident_ransom_no_report.json')
+    expected = {s['key']: (s['need'], [e['id'] for e in s['existing']]) for s in plan(template, document)['steps']}
+    for rule in template['object_limits']['impact']['id_map']:
+        rule['name'] = 'same name'
+    assert {s['key']: (s['need'], [e['id'] for e in s['existing']]) for s in plan(template, document)['steps']} == expected
+
+
 def test_an_uploaded_object_matching_no_rule_can_be_matched_to_one():
     template = profile('basic_incident_schema')
     document = load(STIX / 'incident_ransom_report.json')
@@ -365,10 +374,10 @@ def test_an_uploaded_object_matching_no_rule_can_be_matched_to_one():
 
     steps = plan(template, document)['steps']
     assert steps[0]['kind'] == 'fix' and steps[0]['id'] == identity['id']
-    assert [o['value'] for o in steps[0]['options']] == ['CAGE Identity']
+    assert [(o['value'], o['label']) for o in steps[0]['options']] == [('identity 1', 'Impacted Organizations')]
     assert next(s for s in steps if s['key'] == 'identity:impacted-entity')['need'] == 1
 
-    answers = {'rule_choice': {identity['id']: 'CAGE Identity'}}
+    answers = {'rule_choice': {identity['id']: 'identity 1'}}
     steps = plan(template, document, answers)['steps']
     # every question of the rule, with the values the object already has; only the missing ones are needed
     assert steps[0]['needed'] == ['external_references']
@@ -498,11 +507,17 @@ def test_a_scale_names_the_values_of_a_number():
 
 def test_scale_problems_are_profile_warnings():
     template = copy.deepcopy(profile('basic_incident_schema'))
-    template['question_order'][0]['subquestions'][0]['scale_name'] = 'Admiralty Credibility'  # on the name
     template['scale_mappings']['Admiralty Credibility'][1]['min_value'] = 15
     warnings = plan(template)['warnings']
-    assert "subquestion 'Incident Name' uses scale 'Admiralty Credibility', but name is not a number" in warnings[0]
-    assert warnings[1].startswith("Scale 'Admiralty Credibility': 'Doubtful' (15 to 39) overlaps 'Improbable'")
+    assert any(w.startswith("Scale 'Admiralty Credibility': 'Doubtful' (15 to 39) overlaps 'Improbable'") for w in warnings)
+
+
+def test_a_scale_on_a_property_that_is_not_a_number_is_a_profile_error():
+    template = copy.deepcopy(profile('basic_incident_schema'))
+    template['question_order'][0]['subquestions'][0].update(type='scale', scale_name='Admiralty Credibility')  # the name
+    result = service.build(template, None, {}, seed='test', timestamp=TS, generate=False)
+    assert result['status'] == 'profile_error'
+    assert "subquestion 'Incident Name' has type 'scale', but name permits only" in ' '.join(result['messages'])
 
 
 def test_object_type_limits_cap_the_answers():

@@ -25,7 +25,7 @@ The plan below has been implemented. All 318 tests pass (`python -m pytest valid
 - `referenced_type` accepts `value` (one type) or `values` (several).
 - `source_additional` / `target_additional` only reject a relationship that no rule matches, so a later fallback rule can still accept it.
 - STIX spec validation: originally removed because `stix2-validator` would not install; it now installs and is turned on (see `validator-status.md`).
-- Existing examples changed: the identity in `incident_ransom_report.json` and `incident_ransom_no_report.json` now has a `cage_code` external reference. `object_array` rules are now enforced, and without it the "CAGE Identity" rule correctly fails.
+- Existing examples changed: the identity in `incident_ransom_report.json` and `incident_ransom_no_report.json` now has a `cage_code` external reference. `object_array` rules are now enforced, and without it the "Impacted Organizations" rule correctly fails.
 
 **Still open:**
 - TAXII-backed store, to sit behind the local cache folder in a `ChainedObjectStore`, and writing fetched objects back to the cache.

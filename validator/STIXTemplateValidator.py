@@ -19,10 +19,14 @@ from jsonschema import Draft202012Validator, ValidationError
 try:
     from validator.ProfileValidationError import ProfileValidationError
     from validator.ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore, is_stix_id
+    from validator.QuestionTypes import question_type_error
+    from validator.RuleMatches import RuleMatches
     from validator.SpecValidator import SpecValidator
 except ImportError:
     from ProfileValidationError import ProfileValidationError
     from ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore, is_stix_id
+    from QuestionTypes import question_type_error
+    from RuleMatches import RuleMatches
     from SpecValidator import SpecValidator
 
 # Key added to placeholder objects created for unresolved references when
@@ -91,7 +95,8 @@ class STIXTemplateValidator:
                 specification with stix2-validator before any template rule runs. On by default.
             extension_dir: Folder of extension schemas named <extension-definition id>.json, such
                 as extensions/incident-ef7. Objects that use one of these extensions are also
-                checked against its schema. Only used when stix_validation is on.
+                checked against its schema when stix_validation is on, and question types for their
+                properties are checked against it when the template is loaded.
 
         Raises:
             FileNotFoundError: If schema file does not exist when a path is provided
@@ -123,6 +128,7 @@ class STIXTemplateValidator:
         self.object_store: ObjectStore = object_store if object_store is not None else NullObjectStore()
         self.max_depth = max_depth
         self.max_objects = max_objects
+        self.extension_dir = str(Path(extension_dir).resolve()) if extension_dir is not None else None
         self.spec_validator: Optional[SpecValidator] = SpecValidator(extension_dir) if stix_validation else None
         self._reset_template_state()
         self._load_template(template)
@@ -143,8 +149,11 @@ class STIXTemplateValidator:
         self.relationship_rules: List[Dict[str, Any]] = []
         self.embedded_references: List[Dict[str, Any]] = []
         self.types_for_rule_id: Dict[str, Set[str]] = {}
-        # rule matches recorded by the last validate_stix_document call (see last_matches)
-        self.last_matches: Optional[Dict[str, Any]] = None
+        # unique rule key -> rule, and id(rule) -> its key (see rule_key)
+        self.rule_by_key: Dict[str, Dict[str, Any]] = {}
+        self._key_by_rule: Dict[int, str] = {}
+        # rule matches of the latest validate_stix_document call; None until it has matched every rule
+        self.matches: Optional[RuleMatches] = None
 
     def _schema_errors(self, template: Dict[str, Any]) -> List[str]:
         validator = Draft202012Validator(self.template_schema)
@@ -179,6 +188,18 @@ class STIXTemplateValidator:
             if type_max is not None and required_min > type_max:
                 errors.append(f"Object type '{obj_type}' has a max_count of {type_max} that is less than the sum of the min_counts for its rules which is {required_min}.")
         errors.extend(self._scale_errors(template))
+        errors.extend(self._question_type_errors(template))
+        return errors
+
+    def _question_type_errors(self, template: Dict[str, Any]) -> List[str]:
+        """Every question's type and is_list must fit its STIX property (see QuestionTypes.py)."""
+        errors = []
+        for n, entry in enumerate(template.get('question_order', []) or [], 1):
+            for sub in entry.get('subquestions', []) or []:
+                problem = question_type_error(entry['type'], sub, self.extension_dir)
+                if problem:
+                    errors.append(f"question_order entry {n} ({entry['type']} '{entry['id']}'): subquestion "
+                                  f"'{sub['name']}' {problem}.")
         return errors
 
     @staticmethod
@@ -242,11 +263,29 @@ class STIXTemplateValidator:
         self.embedded_references = template.get('embedded_references', [])
 
         for obj_type, limits in self.object_limits.items():
+            self._add_rule_keys(obj_type, limits.get("id_map", []))
+        self._add_rule_keys("relationship", self.relationship_rules)
+        self._add_rule_keys("embedded reference", self.embedded_references)
+
+        for obj_type, limits in self.object_limits.items():
             if "id_map" in limits:
                 self.object_property_map[obj_type] = limits["id_map"]
                 for id_rule in limits["id_map"]:
                     for rule_id in id_rule["ids"]:
                         self.types_for_rule_id.setdefault(rule_id, set()).add(obj_type)
+
+    def _add_rule_keys(self, kind: str, rules: List[Dict[str, Any]]) -> None:
+        for count, rule in enumerate(rules, 1):
+            key = f"{kind} {count}"
+            self.rule_by_key[key] = rule
+            self._key_by_rule[id(rule)] = key
+
+    def rule_key(self, rule: Dict[str, Any]) -> str:
+        """The unique internal key of one of the loaded template's rules: "<type> <count>", counting
+        from 1 in template order ("identity 2" is the second id_map rule of identity). Relationship
+        rules are "relationship <count>" and embedded reference rules "embedded reference <count>".
+        Rule names can repeat and are only for display; rule_by_key goes from a key to its rule."""
+        return self._key_by_rule[id(rule)]
 
     def validate_template_schema(self, template: Any) -> Tuple[bool, List[str]]:
         """
@@ -304,14 +343,14 @@ class STIXTemplateValidator:
         Returns:
             List of ProfileValidationError objects. An empty list means the document is valid.
 
-        The rule matches worked out along the way are kept in self.last_matches (same shape as
+        The rule matches worked out along the way are kept in self.matches (a RuleMatches, as
         match_rules returns), so tools can use them without matching again. It is None when
         validation stopped before rules were matched (object limits, invalid STIX, type limits).
 
         Before the errors are returned, one final pass fills in every error's related_errors: the
         positions in the returned list of the other errors that involve any of the same objects.
         """
-        self.last_matches = None
+        self.matches = None
         errors = self._validate(stix_objects)
         self._link_errors(errors)
         return errors
@@ -360,20 +399,17 @@ class STIXTemplateValidator:
 
         # Step 4: id_map rules and id_required
         objects_by_id: Dict[str, List[Dict[str, Any]]] = {}
-        matched_by_type: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+        rule_matches = RuleMatches()
         for obj_type in self.object_limits.keys():
-            matched_by_type[obj_type] = {}
-            self._load_objects_by_id(objects_by_id, obj_type, objects_by_type.get(obj_type, []), errors,
-                                     matched_by_type[obj_type])
+            self._load_objects_by_id(objects_by_id, obj_type, objects_by_type.get(obj_type, []), errors, rule_matches)
 
         # Step 5: relationship rules (adds relationship ids to objects_by_id)
         present_ids = set()
         for obj_type, objs in objects_by_type.items():
             present_ids.update(o.get('id') for o in objs if o.get('id'))
-        rel_matches: Dict[str, List[Dict[str, Any]]] = {}
         errors.extend(self._validate_relationships(objects_by_id, relationships, present_ids, allowed_unresolved,
-                                                   rel_matches))
-        self.last_matches = self._summarize_matches(objects_by_type, objects_by_id, matched_by_type, rel_matches)
+                                                   rule_matches))
+        self.matches = rule_matches
 
         # Step 6: embedded references
         if not errors:
@@ -420,26 +456,22 @@ class STIXTemplateValidator:
     # Rule matching (public helpers for tools built on the validator)
     # ------------------------------------------------------------------
 
-    def match_rules(self, stix_objects: Union[List[Dict[str, Any]], Dict[str, Any]]) -> Dict[str, Any]:
+    def match_rules(self, stix_objects: Union[List[Dict[str, Any]], Dict[str, Any]]) -> RuleMatches:
         """
         Report which template rules the objects in a document match, worked out exactly as
         validate_stix_document does in steps 4 and 5 (id_map rules, first match wins, then
         relationship rules). Nothing is validated or rejected, and only the objects in the document
         are used: references are not resolved from the object store.
 
-        After validate_stix_document, use self.last_matches instead: it holds the same answer for the
+        After validate_stix_document, use self.matches instead: it holds the same answer for the
         validated objects (including any resolved from the store) without a second matching run.
+        match_rules leaves self.matches alone.
 
         Args:
             stix_objects: A TAXII envelope, bundle, list of objects or single object.
 
         Returns:
-            A dictionary with:
-              ids_by_rule_id: {rule id: [STIX ids]} for id_map and relationship rule ids
-              ids_by_rule_name: {object type: {id_map rule name: [STIX ids]}}
-              rule_of_object: {STIX id: name of the id_map rule that matched it}
-              relationships_by_rule: {relationship rule name: [relationship ids]}
-              unmatched: {object type: [STIX ids of objects that matched no id_map rule]}
+            A new RuleMatches (see RuleMatches.py for its fields).
         """
         objects = [o for o in self._normalize_objects(stix_objects) if isinstance(o, dict)]
         by_type: Dict[str, List[Dict[str, Any]]] = {}
@@ -448,49 +480,14 @@ class STIXTemplateValidator:
         relationships = by_type.pop('relationship', [])
 
         objects_by_id: Dict[str, List[Dict[str, Any]]] = {}
-        matched_by_type: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+        rule_matches = RuleMatches()
         ignored_errors: List[ProfileValidationError] = []
         for obj_type in self.object_limits.keys():
-            matched_by_type[obj_type] = {}
-            self._load_objects_by_id(objects_by_id, obj_type, by_type.get(obj_type, []), ignored_errors,
-                                     matched_by_type[obj_type])
+            self._load_objects_by_id(objects_by_id, obj_type, by_type.get(obj_type, []), ignored_errors, rule_matches)
 
         present_ids = {o.get('id') for objs in by_type.values() for o in objs if o.get('id')}
-        rel_matches: Dict[str, List[Dict[str, Any]]] = {}
-        self._validate_relationships(objects_by_id, relationships, present_ids, set(), rel_matches)
-        return self._summarize_matches(by_type, objects_by_id, matched_by_type, rel_matches)
-
-    def _summarize_matches(self, objects_by_type: Dict[str, List[Dict[str, Any]]],
-                           objects_by_id: Dict[str, List[Dict[str, Any]]],
-                           matched_by_type: Dict[str, Dict[str, List[Dict[str, Any]]]],
-                           rel_matches: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
-        """Turn the matching done in steps 4 and 5 into the id-only shape of last_matches."""
-        ids_by_rule_name: Dict[str, Dict[str, List[str]]] = {}
-        rule_of_object: Dict[str, str] = {}
-        unmatched: Dict[str, List[str]] = {}
-        for obj_type, matched_by_rule in matched_by_type.items():
-            ids_by_rule_name[obj_type] = {name: [o.get('id') for o in objs] for name, objs in matched_by_rule.items()}
-            claimed: Set[int] = set()
-            for name, objs in matched_by_rule.items():
-                for o in objs:
-                    rule_of_object[o.get('id')] = name
-                    claimed.add(id(o))
-            if self.object_property_map.get(obj_type):
-                unmatched[obj_type] = [o.get('id') for o in objects_by_type.get(obj_type, []) if id(o) not in claimed]
-
-        ids_by_rule_id: Dict[str, List[str]] = {}
-        for rule_id, objs in objects_by_id.items():
-            ids = ids_by_rule_id.setdefault(rule_id, [])
-            for o in objs:
-                if o.get('id') not in ids:
-                    ids.append(o.get('id'))
-        return {
-            'ids_by_rule_id': ids_by_rule_id,
-            'ids_by_rule_name': ids_by_rule_name,
-            'rule_of_object': rule_of_object,
-            'relationships_by_rule': {name: [r.get('id') for r in rels] for name, rels in rel_matches.items()},
-            'unmatched': unmatched,
-        }
+        self._validate_relationships(objects_by_id, relationships, present_ids, set(), rule_matches)
+        return rule_matches
 
     def property_rule_holds(self, obj: Dict[str, Any], key: str, property_rule: Dict[str, Any]) -> bool:
         """True when obj[key] satisfies a property rule (any of the five rule types). A missing
@@ -726,9 +723,9 @@ class STIXTemplateValidator:
 
     def _load_objects_by_id(self, objects_by_id: Dict[str, List[Dict[str, Any]]], obj_type: str,
                             object_list: List[Dict[str, Any]], errors: List[ProfileValidationError],
-                            matched_by_rule: Optional[Dict[str, List[Dict[str, Any]]]] = None) -> Dict[str, List[Dict[str, Any]]]:
-        """Assign objects to id_map rules (first match wins). matched_by_rule, if given, is filled
-        with rule name -> objects that rule matched."""
+                            rule_matches: RuleMatches) -> Dict[str, List[Dict[str, Any]]]:
+        """Assign objects to id_map rules (first match wins) and record what matched, and what
+        matched nothing, in rule_matches."""
         remaining = list(object_list)
         owner_of: Dict[int, str] = {}  # id(obj) -> name of the rule that claimed it
         pending_candidates: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []  # (candidate entry, obj)
@@ -750,10 +747,10 @@ class STIXTemplateValidator:
                     unmatched.append((obj, failures))
 
             rule_name = rule.get("name", "<unnamed>")
+            rule_key = self.rule_key(rule)
             for obj in matched:
                 owner_of[id(obj)] = rule_name
-            if matched_by_rule is not None:
-                matched_by_rule[rule_name] = matched
+            rule_matches.add_id_rule(obj_type, rule_key, rule, matched)
             if len(matched) < min_count:
                 # objects no earlier rule claimed could be changed to match this one; their failures
                 # were found above. Objects an earlier rule claimed are left out: rules are meant to be
@@ -766,19 +763,22 @@ class STIXTemplateValidator:
                 errors.append(ProfileValidationError(
                     error_type='no_match',
                     obj_type=obj_type,
-                    rule_name=rule_name,
+                    rule_name=rule_name, rule_key=rule_key,
                     details={'required': min_count, 'found': len(matched), 'candidates': candidates}
                 ))
             elif max_count is not None and len(matched) > max_count:
                 errors.append(ProfileValidationError(
                     error_type='extra_matches',
                     obj_type=obj_type,
-                    rule_name=rule_name,
+                    rule_name=rule_name, rule_key=rule_key,
                     stix_ids=[o.get('id') for o in matched],
                     details={'max_count': max_count, 'found': len(matched)}
                 ))
 
             remaining = [o for o, _ in unmatched]  # avoids hidden n^2 cost for removing elements from the middle of a list
+
+        if self.object_property_map.get(obj_type):
+            rule_matches.unmatched[obj_type] = [o.get('id') for o in remaining]
 
         # matched_rule is known only once every rule has claimed its objects
         for entry, obj in pending_candidates:
@@ -786,7 +786,7 @@ class STIXTemplateValidator:
 
         if self.object_limits.get(obj_type, {}).get('id_required', False):
             for obj in remaining:
-                closest = [dict(rule_name=r.get("name", "<unnamed>"), **self.id_rule_failures(obj, r))
+                closest = [dict(rule_name=r.get("name", "<unnamed>"), rule_key=self.rule_key(r), **self.id_rule_failures(obj, r))
                            for r in self.object_property_map.get(obj_type, [])]
                 closest.sort(key=lambda c: len(c['missing_extensions']) + len(c['failed_properties']))
                 errors.append(ProfileValidationError(
@@ -903,17 +903,17 @@ class STIXTemplateValidator:
         relationships: List[Dict[str, Any]],
         present_ids: Set[str],
         allowed_unresolved: Set[str],
-        matched_by_rule: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+        rule_matches: RuleMatches,
     ) -> List[ProfileValidationError]:
-        """Check relationship rules. matched_by_rule, if given, is filled with rule name ->
-        relationships that rule matched."""
+        """Check relationship rules and record the relationships each one matched in rule_matches."""
         errors: List[ProfileValidationError] = []
         available = list(relationships)
         matched_by_any: Set[str] = set()
-        additional_violations: Dict[str, Tuple[str, str]] = {}
+        additional_violations: Dict[str, Tuple[str, str, str]] = {}
 
         for rule in self.relationship_rules:
             rule_name = rule.get("name", "<unnamed>")
+            rule_key = self.rule_key(rule)
             source_set = self._ids_for_rule_ids(rule.get("source_ids", None), objects_by_id)
             target_set = self._ids_for_rule_ids(rule.get("target_ids", None), objects_by_id)
             source_types = self._types_for_rule_ids(rule.get("source_ids", None))
@@ -936,12 +936,11 @@ class STIXTemplateValidator:
                 if src_ok and tgt_ok:
                     matches.append(relationship)
                 elif src_ok and not rule.get("target_additional", False):
-                    additional_violations.setdefault(relationship.get("id"), (rule_name, "target_additional"))
+                    additional_violations.setdefault(relationship.get("id"), (rule_name, rule_key, "target_additional"))
                 elif tgt_ok and not rule.get("source_additional", False):
-                    additional_violations.setdefault(relationship.get("id"), (rule_name, "source_additional"))
+                    additional_violations.setdefault(relationship.get("id"), (rule_name, rule_key, "source_additional"))
 
-            if matched_by_rule is not None:
-                matched_by_rule[rule_name] = list(matches)
+            rule_matches.add_relationship_rule(rule_key, rule, matches)
             for relationship in matches:
                 matched_by_any.add(relationship.get("id"))
                 for rule_id in rule.get("ids", []):
@@ -958,11 +957,11 @@ class STIXTemplateValidator:
             if rel_id in matched_by_any:
                 continue
             if rel_id in additional_violations:
-                rule_name, reason = additional_violations[rel_id]
+                rule_name, rule_key, reason = additional_violations[rel_id]
                 errors.append(ProfileValidationError(
                     error_type='forbidden_relationship',
                     obj_type='relationship',
-                    rule_name=rule_name,
+                    rule_name=rule_name, rule_key=rule_key,
                     stix_ids=[rel_id],
                     details={'reason': reason},
                 ))
@@ -978,6 +977,7 @@ class STIXTemplateValidator:
 
     def _check_relationship_coverage(self, rule, rule_name, matches, source_set, target_set,
                                      present_ids, allowed_unresolved) -> List[ProfileValidationError]:
+        rule_key = self.rule_key(rule)
         errors: List[ProfileValidationError] = []
         # relationships to allowed unresolved objects never satisfy coverage
         covering = [r for r in matches
@@ -1011,13 +1011,14 @@ class STIXTemplateValidator:
                     errors.append(ProfileValidationError(
                         error_type='missing_relationship',
                         obj_type=_ref_type(stix_id),
-                        rule_name=rule_name,
+                        rule_name=rule_name, rule_key=rule_key,
                         stix_ids=[stix_id],
                         details={'side': side, 'coverage': coverage, 'missing': missing},
                     ))
         return errors
 
     def _check_relationship_max(self, rule, rule_name, matches) -> List[ProfileValidationError]:
+        rule_key = self.rule_key(rule)
         errors: List[ProfileValidationError] = []
         for side, field in (("source", "source_ref"), ("target", "target_ref")):
             limit = rule.get(f"{side}_max", None)
@@ -1031,7 +1032,7 @@ class STIXTemplateValidator:
                     errors.append(ProfileValidationError(
                         error_type='extra_relationships',
                         obj_type=_ref_type(stix_id),
-                        rule_name=rule_name,
+                        rule_name=rule_name, rule_key=rule_key,
                         stix_ids=[stix_id],
                         additional_values=by_endpoint[stix_id],
                         details={'side': side, 'max': limit, 'found': len(by_endpoint[stix_id])},
@@ -1057,6 +1058,7 @@ class STIXTemplateValidator:
             property_paths: List[str] = list(ref_rule["property_paths"])
             allow_additional = ref_rule.get("allow_additional", False)
             rule_name = embedded_rule_name(ref_rule)
+            rule_key = self.rule_key(ref_rule)
 
             full_set: Set[str] = set()
             for target_id in ref_rule.get('target_ids', []):
@@ -1081,7 +1083,7 @@ class STIXTemplateValidator:
                         path_values = field_value
                     else:
                         errors.append(ProfileValidationError(
-                            error_type='forbidden_embedded', obj_type=obj.get('type', ''), rule_name=rule_name,
+                            error_type='forbidden_embedded', obj_type=obj.get('type', ''), rule_name=rule_name, rule_key=rule_key,
                             stix_ids=[obj.get('id')], paths=[property_path]))
                         continue
 
@@ -1090,7 +1092,7 @@ class STIXTemplateValidator:
                         errors.append(ProfileValidationError(
                             error_type='forbidden_embedded',
                             obj_type=obj.get('type', ''),
-                            rule_name=rule_name,
+                            rule_name=rule_name, rule_key=rule_key,
                             stix_ids=[obj.get('id')],
                             paths=[property_path],
                             additional_values=extra,
@@ -1102,7 +1104,7 @@ class STIXTemplateValidator:
                         errors.append(ProfileValidationError(
                             error_type='missing_embedded',
                             obj_type=obj.get('type', ''),
-                            rule_name=rule_name,
+                            rule_name=rule_name, rule_key=rule_key,
                             stix_ids=[obj.get('id')],
                             paths=property_paths,
                         ))
@@ -1116,7 +1118,7 @@ class STIXTemplateValidator:
                         errors.append(ProfileValidationError(
                             error_type='missing_embedded',
                             obj_type=obj.get('type', ''),
-                            rule_name=rule_name,
+                            rule_name=rule_name, rule_key=rule_key,
                             stix_ids=[obj.get('id')],
                             paths=property_paths,
                             missing_references=missing,
@@ -1128,7 +1130,7 @@ class STIXTemplateValidator:
                     error_type='missing_embedded',
                     obj_type=", ".join(source_types),
                     paths=property_paths,
-                    rule_name=rule_name,
+                    rule_name=rule_name, rule_key=rule_key,
                     missing_references=sorted(remaining_set),
                     details={'sources': [o.get('id') for o in sources]},
                 ))

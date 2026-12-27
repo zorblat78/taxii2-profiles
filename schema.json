@@ -356,11 +356,15 @@
                             },
                             "min_value": {
                                 "type": ["number", "null"],
-                                "description": "The minimum value for this numeric range when reading an answer. This must be equal to or greater than default_value."
+                                "description": "The minimum value for this numeric range when reading an answer. This must be equal to or greater than default_value.",
+                                "minimum": 0,
+                                "maximum": 100
                             },
                             "max_value": {
                                 "type": ["number", "null"],
-                                "description": "The maximum value for this numeric range when reading an answer.  This must be equal to or less than default_value."
+                                "description": "The maximum value for this numeric range when reading an answer.  This must be equal to or less than default_value.",
+                                "minimum": 0,
+                                "maximum": 100
                             },
                             "name": {
                                 "type": "string",
@@ -402,7 +406,20 @@
                         "type": "array",
                         "items": {
                             "type": "object",
+                            "required": [
+                                "type",
+                                "property_path",
+                                "name"
+                            ],
                             "properties": {
+                                "type": {
+                                    "type": "string",
+                                    "description": "How this will be presented. This mostly simple STIX types with the exception of string being broken into text_short and text_long. String like types such as enum, identifier, and open-vocab should be handled by text_short."
+                                },
+                                "default_value": {
+                                    "description": "The default value for this question if this is a fixed value then it will be used.",
+                                    "default": null
+                                },
                                 "property_path": {
                                     "type": "string",
                                     "description": "Path to the property the question answers"
@@ -415,17 +432,112 @@
                                     "type": "string",
                                     "description": "Additional details about the question to help a user answer it."
                                 },
-                                "scale_name": {
-                                    "type": "string",
-                                    "description": "The name of the scale to use for this question. This must match a scale defined in the scale_mappings property. This can only be used for numeric values."
+                                "is_list": {
+                                    "type": "boolean",
+                                    "description": "Indicates whether this question can be answered multiple times.",
+                                    "default": false
                                 }
                             },
-                            "required": [
-                                "property_path",
-                                "name",
-                                "details"
-                            ],
-                            "additionalProperties": false
+                            "unevaluatedProperties": false,
+                            "oneOf": [
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["binary", "text_short", "text_long"]
+                                        },
+                                        "default_value": {
+                                            "type": ["string", "null"],
+                                            "description": "The default value for this question if this is a fixed value then it will be used."
+                                        }
+                                    }
+                                },
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["hex"]
+                                        },
+                                        "default_value": {
+                                            "type": ["string", "null"],
+                                            "pattern": "^([0-9a-f]{2})+$",
+                                            "description": "The default value for this question if this is a fixed value then it will be used."
+                                        }
+                                    }
+                                },
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["timestamp"]
+                                        },
+                                        "default_value": {
+                                            "type": ["string", "null"],
+                                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$",
+                                            "description": "The default value for this question if this is a fixed value then it will be used."
+                                        }
+                                    }
+                                },
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["integer"]
+                                        },
+                                        "default_value": {
+                                            "type": ["integer", "null"]
+                                        }
+                                    }
+                                },
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["float"]
+                                        },
+                                        "default_value": {
+                                            "type": ["number", "null"]
+                                        }
+                                    }
+                                },
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["fixed"]
+                                        },
+                                        "default_value": {
+                                            "type": ["string", "number", "boolean"]
+                                        }
+                                    },
+                                    "required": [
+                                       "default_value"
+                                    ]
+                                },
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["scale"]
+                                        },
+                                        "scale_name": {
+                                            "type": "string",
+                                            "description": "The name of the scale to use for this question. This must match a scale defined in the scale_mappings property. This can only be used for numeric values."
+                                        },
+                                        "default_value": {
+                                            "type": ["number", "null"],
+                                            "minimum": 0,
+                                            "maximum": 100
+                                        }
+                                    },
+                                    "required": [
+                                        "scale_name"
+                                    ]
+                                },
+                                {
+                                    "properties": {
+                                        "type": {
+                                            "enum": ["boolean"]
+                                        },
+                                        "default_value": {
+                                            "type": ["boolean", "null"]
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 },

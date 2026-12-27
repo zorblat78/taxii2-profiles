@@ -6,7 +6,7 @@ A Python tool for validating TAXII templates and the STIX content submitted agai
 
 0. **Object limit.** If `max_objects` is set and the envelope holds more objects than that, it is rejected (`object_limit_exceeded`) before anything else runs.
 0b. **STIX 2.1 specification check** (on by default). Every envelope object is checked with the OASIS [stix2-validator](https://github.com/oasis-open/cti-stix-validator) against the STIX 2.1 schemas and its "MUST" rules. With an extension folder (`--extensions`), objects that use an extension are also checked against that extension's schema, for example the incident extension in `extensions/incident-ef7`. Any problem rejects the document (`invalid_stix`) before the template rules run. Objects resolved in step 2 are checked the same way. The check is permissive about custom content, as STIX 2.1 allows it: custom properties (`x_...`) and custom object types are accepted (stix2-validator's `strict`, `strict_types` and `strict_properties` are off). stix2-validator warnings (such as values outside an open vocabulary) are not reported. Schema references to the core STIX schemas, written with `https://` or `http://`, are served from stix2-validator's bundled copies, so the check needs no network. It also enforces one rule from the incident extension suite that stix2-validator cannot: an `impact`'s `impact_category` must match its category extension. If `impact_category` is set, the `<category>-ext` extension must be present, and any of the seven defined category extensions (`availability`, `confidentiality`, `economic`, `external`, `integrity`, `physical`, `traceability`) it carries must be the one its `impact_category` names.
-1. **Template check.** The template is validated against `schema.json`, then checked for rules the schema cannot express (a type's `min_count` must cover its rules' `min_count`s, no rule `max_count` above its type's `max_count`, every `scale_name` a `question_order` subquestion uses is defined in `scale_mappings`, and each scale entry has `name`, `default_value`, `min_value` and `max_value` with `min_value <= default_value <= max_value`, or all three null for an answer such as "Not Specified" that leaves the property out, and so on).
+1. **Template check.** The template is validated against `schema.json`, then checked for rules the schema cannot express (a type's `min_count` must cover its rules' `min_count`s, no rule `max_count` above its type's `max_count`, every `scale_name` a `question_order` subquestion uses is defined in `scale_mappings`, and each scale entry has `name`, `default_value`, `min_value` and `max_value` with `min_value <= default_value <= max_value`, or all three null for an answer such as "Not Specified" that leaves the property out, every `question_order` subquestion's `type` and `is_list` fit its STIX property, and so on).
 2. **Build the object set.** Every `_ref` and `_refs` property of every object, at any depth (including inside extensions), is collected. Only values that are STIX ids are collected: the object type is lowercase segments separated by single hyphens (starting with a letter; digits are allowed so `ipv4-addr` and `x509-certificate` work), then `--`, then a UUID in 8-4-4-4-12 hex form. The whole value must match (`is_stix_id` in `validator/ObjectStore.py`). Ids not in the envelope are:
     - looked up in the object store when `resolve_external` is true. Lookups are batched: all unknown ids at one level are fetched together with one `get_many` call. Resolved objects are added to the set, are scanned for their own references (level by level, up to `max_depth` levels, default 1), and are validated and counted like envelope objects. Before each lookup, the validator adds the number of ids in the batch (the most the lookup can return) to the objects already collected. If that would pass `max_objects`, the document is rejected (`object_limit_exceeded`) without calling the store. The check counts ids asked for, not ids that turn out to exist.
     - otherwise, or if the store cannot find them, handled by `unresolved_object_behavior`:
@@ -51,6 +51,28 @@ All property rules fail when the property is missing.
 | `referenced_type` | the id's type equals `value` or is one of `values` |
 | `reference_list` | at least `required_matches` (default 1) ids have a type in `values` and, unless `allow_additional`, all of them do |
 | `object_array` | every entry of `object_rules` is met by some element and, unless `allow_additional`, every element meets some entry |
+
+### Question types
+
+A `question_order` subquestion's `type` must be one its STIX property permits (`validator/QuestionTypes.py`), or the
+template is rejected. The property is looked up in the STIX 2.1 schemas and, with an extension folder, the extension
+schemas.
+
+| Property | Permitted `type` |
+|---|---|
+| `boolean`, `timestamp`, `binary`, `hex` | the type of the same name |
+| `integer`, `float` | the type of the same name, or `scale` |
+| `string` | `text_short`, `text_long` |
+| enum, open vocabulary, identifier | `text_short` |
+| list | the types its elements permit, with `is_list` true (`text_short` for `sectors`, a list of open vocabulary values) |
+| object, dictionary | none; name a property inside it, such as `external_references.external_id` |
+
+`is_list` must be true for a list, and false or left out for anything else, so that a user interface can rely on it. A
+value inside a list's elements, such as `external_references.external_id`, is not a list.
+
+`fixed` is accepted when its `default_value` is the kind of value the property (or an element of its list) holds. Whether the profile's own rules
+allow that value is not checked. Properties no schema declares (custom properties and types, and extensions whose schema
+is not in the extension folder) are not checked.
 
 ## Installation
 
@@ -111,7 +133,7 @@ if not errors:
     print("STIX document is valid")
 for error in errors:
     print(error)            # readable message
-    print(error.to_dict())  # error_type, obj_type, rule_name, stix_ids, paths, missing_references, additional_values, details, related_errors
+    print(error.to_dict())  # error_type, obj_type, rule_name, rule_key, stix_ids, paths, missing_references, additional_values, details, related_errors
 ```
 
 `validate_template_schema(template)` returns `(is_valid, [messages])` for a template path or dict without raising, and loads it if valid.
@@ -122,8 +144,8 @@ A template can carry an optional `name` (a non-empty string) and `description`. 
 
 Tools built on the validator, such as the example web app in `webapp/`, often need to know more than which rules failed. These methods use the same logic as `validate_stix_document` and do not change any result:
 
-- `last_matches` is set by every `validate_stix_document` call to the rule matches that run worked out, in the same shape `match_rules` returns, for all validated objects (including any resolved from the store). Read it after validating instead of matching again. It is `None` when validation stopped before rules were matched (object limits, invalid STIX, type limits, unresolved references).
-- `match_rules(document)` reports which rule each object matches, exactly as steps 4 and 5 assign them (first match wins, relationship rules in order). It uses only the objects in the document (nothing is resolved) and rejects nothing. It returns a dict with `ids_by_rule_id` (`{rule id: [STIX ids]}`, for `id_map` and relationship rule ids), `ids_by_rule_name` (`{type: {rule name: [STIX ids]}}`), `rule_of_object` (`{STIX id: rule name}`), `relationships_by_rule` (`{relationship rule name: [relationship ids]}`) and `unmatched` (`{type: [STIX ids that matched no rule]}`, for types that have `id_map` rules).
+- `matches` is set by every `validate_stix_document` call to the rule matches that run worked out, as the `RuleMatches` object `match_rules` also returns, for all validated objects (including any resolved from the store). Read it after validating instead of matching again. It is `None` when validation stopped before rules were matched (object limits, invalid STIX, type limits, unresolved references).
+- `match_rules(document)` reports which rule each object matches, exactly as steps 4 and 5 assign them (first match wins, relationship rules in order). It uses only the objects in the document (nothing is resolved) and rejects nothing. It leaves `matches` alone and returns a new `RuleMatches` with `ids_by_rule_id` (`{rule id: [STIX ids]}`, for `id_map` and relationship rule ids), `ids_by_rule` (`{type: {rule key: [STIX ids]}}`), `rules_of_object` (`{STIX id: [keys of every rule it matched]}`: at most one for an object, several for a relationship when a rule sets `allow_passthrough`), `relationships_by_rule` (`{rule key: [relationship ids]}`) and `unmatched` (`{type: [STIX ids that matched no rule]}`, for types that have `id_map` rules).
 - `id_rule_failures(obj, rule)` returns `{missing_extensions, failed_properties}` for one object against one `id_map` rule (both empty when it matches).
 - `property_rule_holds(obj, key, property_rule)` says whether one property rule holds for one object (a missing property never holds).
 - `relationship_matches_rule(relationship, rule)` checks a relationship rule's `relationship_type` and property rules (not its source and target sets).
@@ -145,7 +167,7 @@ The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullO
 | `forbidden_type` | an object's type is not listed in the profile and `allow_additional` is false |
 | `extra_matches` | a type or an `id_map` rule is over its `max_count` (`rule_name` is the rule, or empty for the type's own limit; `stix_ids` lists every counted object) |
 | `no_match` | an `id_map` rule is under its `min_count` (`details.candidates` has an entry per other object of the type: `id`, `matched_rule` (the rule that claimed it, or null), and the rule's checks it fails: `missing_extensions` and `failed_properties`, keys of the rule's `property_rules`) |
-| `unmatched_object` | an object of an `id_required` type matched no rule (`details.closest_rules` lists every rule for the type, fewest failures first, each with `rule_name`, `missing_extensions` and `failed_properties`) |
+| `unmatched_object` | an object of an `id_required` type matched no rule (`details.closest_rules` lists every rule for the type, fewest failures first, each with `rule_name`, `rule_key`, `missing_extensions` and `failed_properties`) |
 | `invalid_stix` | an object is not valid STIX 2.1 according to stix2-validator (`details.reason` holds its message; the object came from the object store if its id is not in the envelope) |
 | `object_limit_exceeded` | the envelope is over `max_objects`, or the next lookup could take the total over it (the lookup is not made; `details` lists `pending_refs`, `pending_by_type` (unique ids per STIX type), `requested`, `analyzed` and `level`) |
 | `unresolved_reference` | a `_ref` / `_refs` value is not in the envelope and could not be resolved or is not permitted (`paths` says where it is, `additional_values` holds the id) |
@@ -157,7 +179,7 @@ The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullO
 
 `stix_ids` lists the objects at fault: one for most errors, every counted object for `extra_matches`, and none when something is missing from the document as a whole (`missing_type`, `no_match`, a `covered` `missing_embedded`) or it is over `max_objects`. Objects that are only involved, or could be part of a fix, stay in `details`. `rule_name` always names a rule in the template; it is empty when a type limit or a profile-wide setting is behind the error.
 
-Errors name the rules they refer to (`rule_name`, `matched_rule`, `closest_rules[].rule_name`) rather than copying them, so a tool looks the rule up by name in the template. Before `validate_stix_document` returns, one final pass fills in `related_errors` on every error: the positions in the returned list of the other errors that involve any of the same objects. For example, an `unmatched_object` and a `no_match` whose candidates include that object point at each other, because fixing the object can clear both.
+Errors name the rules they refer to (`rule_name`, `matched_rule`, `closest_rules[].rule_name`) rather than copying them. Names are for display and can repeat, so every rule also has a unique internal key, `<type> <count>`, counting from 1 in template order: `identity 2`, `relationship 1`, `embedded reference 1`. Errors carry it as `rule_key` (also in `closest_rules[]`); look the rule up with `validator.rule_by_key[error.rule_key]`, and get a loaded rule's key with `validator.rule_key(rule)`. Before `validate_stix_document` returns, one final pass fills in `related_errors` on every error: the positions in the returned list of the other errors that involve any of the same objects. For example, an `unmatched_object` and a `no_match` whose candidates include that object point at each other, because fixing the object can clear both.
 
 ## Tests
 
@@ -167,4 +189,4 @@ python -m pytest validator
 
 - `validator/test_validator.py` checks the original profiles in `examples/profiles` against `examples/stix` and the CLI.
 - `validator/test_cases.py` runs every case folder in `examples/cases` (see `examples/README.md`) and unit tests for recursive resolution.
-- `validator/test_public_api.py` covers `last_matches`, the rule matching helpers, `id_rule_failures`, the error links, the ids in error details and the template `name` / `description`.
+- `validator/test_public_api.py` covers `matches`, the rule matching helpers, `id_rule_failures`, the error links, the ids in error details and the template `name` / `description`.

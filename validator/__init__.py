@@ -7,6 +7,7 @@ __all__ = [
     'NullObjectStore',
     'LocalFolderObjectStore',
     'ChainedObjectStore',
+    'RuleMatches',
     'SpecValidator',
 ]
 
@@ -14,9 +15,11 @@ try:
     from .STIXTemplateValidator import STIXTemplateValidator
     from .ProfileValidationError import ProfileValidationError
     from .ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore
+    from .RuleMatches import RuleMatches
     from .SpecValidator import SpecValidator
 except ImportError:
     from STIXTemplateValidator import STIXTemplateValidator
     from ProfileValidationError import ProfileValidationError
     from ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore
+    from RuleMatches import RuleMatches
     from SpecValidator import SpecValidator

@@ -188,7 +188,7 @@ def test_answer_remaining_questions_for_an_upload(page):
     page.wait_for_selector('#wizard:not([hidden]) #wizard-step select')
     assert 'meant to match' in page.inner_text('#wizard-step h3')
 
-    page.select_option('#wizard-step select', 'CAGE Identity')
+    page.select_option('#wizard-step select', label='Impacted Organizations')
     page.wait_for_selector('#wizard-step .field[data-path="external_references"]')
     # the rule's other questions show what the object already has
     assert page.input_value('#wizard-step .field[data-path="name"] input') == identity['name']

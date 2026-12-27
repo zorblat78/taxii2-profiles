@@ -31,7 +31,7 @@ flowchart TD
     G1 -- no --> S4["Step 4: id_map rules per type,<br/>first match wins, id_required. Errors: no_match,<br/>extra_matches (rule limit), unmatched_object"]
     G1 -- yes --> L
     S4 --> S5["Step 5: relationship rules. Errors:<br/>missing_relationship, extra_relationships,<br/>forbidden_relationship"]
-    S5 --> LM["Record self.last_matches:<br/>rule ids, rule names, relationships by rule"]
+    S5 --> LM["Record self.matches:<br/>rule ids, unique rule keys, relationships by rule"]
     LM --> G2{"Any errors from step 4 or 5?"}
     G2 -- yes --> L
     G2 -- no --> S6["Step 6: embedded references. Errors:<br/>missing_embedded, forbidden_embedded"]
@@ -47,7 +47,7 @@ Steps 0, 0b, 1 and 1b stop at the first failure. Steps 2 and 3 collect all their
 Steps 4 and 5 always both run. Step 6 runs only when nothing else failed.
 
 Error linking runs on every return path, including the early ones, because
-`validate_stix_document` calls `_link_errors` on whatever `_validate` returned. `last_matches` is
+`validate_stix_document` calls `_link_errors` on whatever `_validate` returned. `matches` is
 reset to None at the start of every call and is only filled once step 5 has run, so it stays None
 whenever the run returned before step 4.
 

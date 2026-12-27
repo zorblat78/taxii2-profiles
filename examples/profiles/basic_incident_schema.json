@@ -449,48 +449,59 @@
         {
           "property_path": "name",
           "name": "Incident Name",
+          "type": "text_short",
           "details": "A short name for the incident that others will recognize, for example \"Ransomware at headquarters\"."
         },
         {
           "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.determination",
           "name": "Determination",
+          "type": "text_short",
           "details": "How certain it is that this incident happened: confirmed, suspected, blocked, a failed attempt, or a false positive."
         },
         {
           "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.investigation_status",
           "name": "Investigation Status",
+          "type": "text_short",
           "details": "Where the investigation stands now. Pick one of the suggestions (new, open, closed) or type your own."
         },
         {
           "property_path": "confidence",
           "name": "Confidence",
+          "type": "scale",
           "details": "How confident you are that the information in this incident is correct. Pick an Admiralty Credibility level.",
           "scale_name": "Admiralty Credibility"
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "What happened, in your own words."
         },
         {
           "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.incident_types",
           "name": "Incident Types",
+          "type": "text_short",
+          "is_list": true,
           "details": "The kinds of incident this is, for example ransomware or data-exfiltration. Add as many as apply."
         },
         {
           "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.detection_methods",
           "name": "Detection Methods",
+          "type": "text_short",
+          "is_list": true,
           "details": "How the incident was found, for example user-reporting or automated-tool. Add as many as apply."
         },
         {
           "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe the incident is overall. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from the incident takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         }
       ]
@@ -504,36 +515,46 @@
         {
           "property_path": "name",
           "name": "Organization Name",
+          "type": "text_short",
           "details": "The name of the organization that this incident impacted."
         },
         {
           "property_path": "external_references.external_id",
           "name": "CAGE Code",
+          "type": "text_short",
           "details": "The impacted organization's Commercial and Government Entity (CAGE) code: five letters and digits, for example \"1ABC2\"."
         },
         {
           "property_path": "identity_class",
           "name": "Kind of Entity",
+          "type": "fixed",
+          "default_value": "organization",
           "details": "What the impacted entity is, usually organization."
         },
         {
           "property_path": "sectors",
           "name": "Sectors",
+          "type": "text_short",
+          "is_list": true,
           "details": "The industry sectors the organization is in, for example defense or manufacturing."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Anything else that helps identify the organization."
         },
         {
           "property_path": "contact_information",
           "name": "Contact Information",
+          "type": "text_short",
           "details": "How to reach the organization about this incident: a name, email address or phone number."
         },
         {
           "property_path": "roles",
           "name": "Roles",
+          "type": "text_short",
+          "is_list": true,
           "details": "The roles the organization plays, if that matters for this incident."
         }
       ]
@@ -547,52 +568,64 @@
         {
           "property_path": "extensions.confidentiality-ext.loss_type",
           "name": "Loss Type",
+          "type": "text_short",
           "details": "How sure you are that the information was lost: confirmed-loss, suspected-loss, exploited-loss, contained, none, or unknown."
         },
         {
           "property_path": "extensions.confidentiality-ext.record_count",
           "name": "Number of Records",
+          "type": "integer",
           "details": "How many records of this kind were exposed or stolen, if known."
         },
         {
           "property_path": "extensions.confidentiality-ext.record_size",
           "name": "Amount of Data (bytes)",
+          "type": "integer",
           "details": "How much data was exposed or stolen, in bytes, if known."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -606,57 +639,70 @@
         {
           "property_path": "extensions.confidentiality-ext.information_type",
           "name": "Type of Information",
+          "type": "text_short",
           "details": "What other kind of information was exposed or stolen, for example credentials-user, financial or proprietary."
         },
         {
           "property_path": "extensions.confidentiality-ext.loss_type",
           "name": "Loss Type",
+          "type": "text_short",
           "details": "How sure you are that the information was lost: confirmed-loss, suspected-loss, exploited-loss, contained, none, or unknown."
         },
         {
           "property_path": "extensions.confidentiality-ext.record_count",
           "name": "Number of Records",
+          "type": "integer",
           "details": "How many records of this kind were exposed or stolen, if known."
         },
         {
           "property_path": "extensions.confidentiality-ext.record_size",
           "name": "Amount of Data (bytes)",
+          "type": "integer",
           "details": "How much data was exposed or stolen, in bytes, if known."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -670,43 +716,53 @@
         {
           "property_path": "extensions.availability-ext.availability_impact",
           "name": "Percent Unavailable",
+          "type": "scale",
           "details": "How much the incident affected the systems or services. Pick a US-CERT functional impact category.",
           "scale_name": "US-CERT functional impact"
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -720,42 +776,52 @@
         {
           "property_path": "extensions.external-ext.impact_type",
           "name": "Kind of External Impact",
+          "type": "text_short",
           "details": "Who or what outside the organization was affected, for example public-safety or national-security."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -769,57 +835,70 @@
         {
           "property_path": "extensions.integrity-ext.alteration",
           "name": "Alteration",
+          "type": "text_short",
           "details": "What happened to the information: modified or destroyed, partly or fully, or none."
         },
         {
           "property_path": "extensions.integrity-ext.information_type",
           "name": "Type of Information",
+          "type": "text_short",
           "details": "What kind of information or system was altered."
         },
         {
           "property_path": "extensions.integrity-ext.record_count",
           "name": "Number of Records",
+          "type": "integer",
           "details": "How many records were altered, if known."
         },
         {
           "property_path": "extensions.integrity-ext.record_size",
           "name": "Amount of Data (bytes)",
+          "type": "integer",
           "details": "How much data was altered, in bytes, if known."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -833,72 +912,88 @@
         {
           "property_path": "extensions.economic-ext.variety",
           "name": "Kind of Cost",
+          "type": "text_short",
           "details": "What the cost is, for example ransom-demand, ransom-payment, lost-revenue or recovery."
         },
         {
           "property_path": "extensions.economic-ext.currency",
           "name": "Currency",
+          "type": "text_short",
           "details": "The currency of the amounts below, for example USD."
         },
         {
           "property_path": "extensions.economic-ext.min_amount",
           "name": "Minimum Amount",
+          "type": "float",
           "details": "The lowest estimate of the cost, in that currency."
         },
         {
           "property_path": "extensions.economic-ext.max_amount",
           "name": "Maximum Amount",
+          "type": "float",
           "details": "The highest estimate of the cost, in that currency."
         },
         {
           "property_path": "extensions.economic-ext.currency_actual",
           "name": "Actual Currency",
+          "type": "text_short",
           "details": "The currency actually involved, if different, for example BTC for a ransom demand."
         },
         {
           "property_path": "extensions.economic-ext.conversion_rate",
           "name": "Conversion Rate",
+          "type": "float",
           "details": "The rate used to convert the actual currency to the currency above."
         },
         {
           "property_path": "extensions.economic-ext.conversion_time",
           "name": "Conversion Time",
+          "type": "timestamp",
           "details": "When that conversion rate was looked up, as a UTC timestamp."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -912,47 +1007,58 @@
         {
           "property_path": "extensions.physical-ext.impact_type",
           "name": "Kind of Damage",
+          "type": "text_short",
           "details": "What happened to the asset: damaged but working, damaged and not working, destroyed, none, or unknown."
         },
         {
           "property_path": "extensions.physical-ext.asset_type",
           "name": "Asset Type",
+          "type": "text_short",
           "details": "What was damaged, for example buildings, computers-server or vehicles."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -966,42 +1072,52 @@
         {
           "property_path": "extensions.traceability-ext.traceability_impact",
           "name": "Traceability",
+          "type": "text_short",
           "details": "Whether actions can still be traced: provable-accountability, partial-accountability, or accountability-lost."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "Describe this impact in your own words."
         },
         {
           "property_path": "criticality",
           "name": "Criticality",
+          "type": "scale",
           "details": "How severe this impact is. Pick a CISA National Cyber Incident Scoring System priority level.",
           "scale_name": "CISA NCISS priority"
         },
         {
           "property_path": "recoverability",
           "name": "Recoverability",
+          "type": "text_short",
           "details": "How much effort recovering from this impact takes: regular, supplemented, extended, not-recoverable, or not-applicable."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this impact is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When this impact began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this impact is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When this impact ended, as a UTC timestamp, if it has."
         }
       ]
@@ -1015,46 +1131,58 @@
         {
           "property_path": "name",
           "name": "Event Name",
+          "type": "text_short",
           "details": "A short name for what happened, for example \"Initial access through phishing email\"."
         },
         {
           "property_path": "status",
           "name": "Status",
+          "type": "text_short",
           "details": "Whether the event happened: occurred, ongoing, not-occurred, pending, or undetermined."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "What happened, in your own words."
         },
         {
           "property_path": "event_types",
           "name": "Event Types",
+          "type": "text_short",
+          "is_list": true,
           "details": "The kinds of event this is. Add as many as apply."
         },
         {
           "property_path": "goal",
           "name": "Goal",
+          "type": "text_short",
           "details": "What the attacker meant to achieve with this step, if known."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this event is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When the event began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this event is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When the event ended, as a UTC timestamp, if it has."
         }
       ]
@@ -1068,56 +1196,70 @@
         {
           "property_path": "name",
           "name": "Task Name",
+          "type": "text_short",
           "details": "A short name for what was done, for example \"Isolate affected servers\"."
         },
         {
           "property_path": "outcome",
           "name": "Outcome",
+          "type": "text_short",
           "details": "How the task turned out: successful, failed, ongoing, pending, cancelled, or unknown."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "What was done, in your own words."
         },
         {
           "property_path": "task_types",
           "name": "Task Types",
+          "type": "text_short",
+          "is_list": true,
           "details": "The kinds of task this is. Add as many as apply."
         },
         {
           "property_path": "priority",
           "name": "Priority",
+          "type": "integer",
           "details": "How urgent the task is, from 0 (lowest) to 100 (highest)."
         },
         {
           "property_path": "start_time_fidelity",
           "name": "Start Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the start time of this task is known: to the year, month, day, hour, minute or second. The start time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "start_time",
           "name": "Start Time",
+          "type": "timestamp",
           "details": "When work on the task began, as a UTC timestamp, if known."
         },
         {
           "property_path": "end_time_fidelity",
           "name": "End Time Accuracy",
+          "type": "text_short",
+          "default_value": "day",
           "details": "How precisely the end time of this task is known: to the year, month, day, hour, minute or second. The end time asks only for that much detail. It defaults to the day."
         },
         {
           "property_path": "end_time",
           "name": "End Time",
+          "type": "timestamp",
           "details": "When the task was finished, as a UTC timestamp, if it is."
         },
         {
           "property_path": "due_date",
           "name": "Due Date",
+          "type": "timestamp",
           "details": "When the task must be finished, as a UTC timestamp, if there is a deadline."
         },
         {
           "property_path": "error",
           "name": "Error",
+          "type": "text_short",
           "details": "What went wrong, if the task failed."
         }
       ]
@@ -1131,26 +1273,32 @@
         {
           "property_path": "name",
           "name": "Report Title",
+          "type": "text_short",
           "details": "A title for the report that holds this submission, for example \"Ransomware incident report, December 2026\"."
         },
         {
           "property_path": "published",
           "name": "Publication Date",
+          "type": "timestamp",
           "details": "When this report is published, as a UTC timestamp. It defaults to the time you started."
         },
         {
           "property_path": "description",
           "name": "Description",
+          "type": "text_long",
           "details": "A summary of the report."
         },
         {
           "property_path": "report_types",
           "name": "Report Types",
+          "type": "text_short",
+          "is_list": true,
           "details": "The kinds of content the report holds, for example threat-report."
         },
         {
           "property_path": "confidence",
           "name": "Confidence",
+          "type": "scale",
           "details": "How confident you are that the information in this report is correct. Pick an Admiralty Credibility level.",
           "scale_name": "Admiralty Credibility"
         }

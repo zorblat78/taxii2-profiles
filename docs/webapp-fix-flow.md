@@ -20,7 +20,7 @@ flowchart TD
     B -- "bad profile or input" --> PE[["status = profile_error<br/>or input_error"]]
     B --> C{"Any errors?"}
     C -- no --> P[["status = pass"]]
-    C -- yes --> D["guidance.build_guidance:<br/>one Context for the run, reusing<br/>last_matches and related_errors"]
+    C -- yes --> D["guidance.build_guidance:<br/>one Context for the run, reusing<br/>matches and related_errors"]
     D --> E["For each error, in order"]
     E --> F{"Builder for this error_type<br/>in BUILDERS?"}
     F -- no --> G0["Plain block: headline = error message, no fixes"]
