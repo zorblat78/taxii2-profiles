@@ -1,9 +1,9 @@
 # How the web app picks fixes
 
 These diagrams follow `webapp/service.py`, `webapp/guidance.py`, `webapp/explain.py`,
-`webapp/fixes.py` and `webapp/static/app.js` as they are now. They were last checked against the
-validator after `extra_matches` was split from `forbidden_type` and `extra_relationships` from
-`forbidden_relationship`. Diagram 7 follows those four errors from the validator to the user's choice.
+`webapp/fixes.py` and `webapp/static/app.js` as they are now. They were last checked after
+rules got unique keys and `introspect.py` was removed: guidance now calls the validator directly and looks
+rules up by an error's `rule_key`, never by its name. Diagram 7 follows those four errors from the validator to the user's choice.
 `docs/suggestion-flow.md` shows how the pieces hand data to each other end to end.
 
 The web app never changes a submission on its own while validating. For each validator error it
@@ -20,7 +20,7 @@ flowchart TD
     B -- "bad profile or input" --> PE[["status = profile_error<br/>or input_error"]]
     B --> C{"Any errors?"}
     C -- no --> P[["status = pass"]]
-    C -- yes --> D["guidance.build_guidance:<br/>one Context for the run, reusing<br/>matches and related_errors"]
+    C -- yes --> D["guidance.build_guidance:<br/>one Context for the run, reusing<br/>validator.matches and related_errors"]
     D --> E["For each error, in order"]
     E --> F{"Builder for this error_type<br/>in BUILDERS?"}
     F -- no --> G0["Plain block: headline = error message, no fixes"]
@@ -129,11 +129,16 @@ flowchart TD
     B --> C["Relationship property rules: an enum rule is<br/>filled with its first value; anything else is<br/>listed for the user to fill in"]
     C --> D{"coverage"}
     D -- "full, with missing partners" --> E["Partners = the missing objects.<br/>If more than one: 'Add all N relationships' fix"]
-    D -- covered --> F["Partners = objects matching the other side's<br/>rule ids, or every non-relationship object<br/>if that side is 'any'"]
+    D -- covered --> F["Partners = objects matching the other side's<br/>rule ids, or every non-relationship object<br/>only if that side is 'any'"]
     E --> G["One 'Add relationship' fix per partner, up to 8,<br/>each a new relationship object"]
-    F --> G
+    F --> F1{"Any partners?"}
+    F1 -- yes --> G
+    F1 -- no --> F2["No add fix: say to add an object the rule<br/>accepts, and what one looks like"]
+    F2 --> H
     G --> H["Look at existing relationships with this<br/>object on the same side that this rule did not match"]
-    H --> I{"An earlier rule claimed it and it<br/>already meets this rule?"}
+    H --> H1{"Is its other end an object<br/>this rule accepts?"}
+    H1 -- no --> M
+    H1 -- yes --> I{"An earlier rule claimed it and it<br/>already meets this rule?"}
     I -- yes --> J["Explain the profile conflict:<br/>allow_passthrough is false.<br/>Drop all add-relationship fixes,<br/>since a new one would be claimed too"]
     I -- no --> K{"It fails this rule's<br/>type or property rules?"}
     K -- yes --> L["Option 'Or fix the existing relationship':<br/>set relationship_type, property fixes,<br/>combined fix first when possible"]

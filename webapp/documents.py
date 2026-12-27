@@ -53,23 +53,6 @@ def index_by_id(objects: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     return {o['id']: o for o in objects if isinstance(o.get('id'), str)}
 
 
-def ref_type(ref: Any) -> str:
-    """The STIX type part of an id ('identity' for 'identity--1234...'), or '' if ref is not an id."""
-    if isinstance(ref, str) and '--' in ref:
-        return ref.split('--', 1)[0]
-    return ''
-
-
-def get_path(obj: Any, path: str) -> Any:
-    """Read a dotted property path (the same syntax as an embedded_references property_paths entry)."""
-    current = obj
-    for part in path.split('.'):
-        if not isinstance(current, dict) or part not in current:
-            return None
-        current = current[part]
-    return current
-
-
 def is_single_ref_path(path: str) -> bool:
     """Whether an embedded reference property holds one reference rather than a list.
 

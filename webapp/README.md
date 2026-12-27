@@ -246,7 +246,7 @@ wizard after a new version is deployed instead of a cached copy.
 | `unmatched_object` | Why the object fails each rule of its type. Rules that are short of objects (`no_match`) come first, since matching one fixes both errors. | Changes to match a rule, or remove the object. |
 | `forbidden_relationship` | The relationship and why it is not allowed (wrong source/target, or no matching rule). | Remove it, or point it at an allowed source/target. |
 | `extra_relationships` | The object has more relationships of a rule than `source_max` or `target_max` allows, and how many to remove. | Choose which relationships to remove. |
-| `missing_relationship` | Which relationships are missing. An existing relationship that nearly matches (wrong `relationship_type` or property) is pointed out. A profile whose earlier non-passthrough rule takes every such relationship is reported as a profile conflict. | Add the relationship(s), with enum property values the rule needs filled in, or correct the existing relationship. |
+| `missing_relationship` | Which relationships are missing. Only objects the rule accepts are offered; when there is none, it says what to add. An existing relationship to an accepted object that nearly matches (wrong `relationship_type` or property) is pointed out. A profile whose earlier non-passthrough rule takes every such relationship is reported as a profile conflict. | Add the relationship(s), with enum property values the rule needs filled in, or correct the existing relationship. |
 | `unresolved_reference` | The referenced object is not in the submission; include it. | Remove the reference (or the relationship/sighting that needs it). |
 | `object_limit_exceeded` | Reduce the size of the submission or the references to outside objects; the objects that would be looked up are counted by type. | none |
 | `invalid_stix` | The object and the STIX problem. Checking stops at this step, so more problems may follow. | Remove it, edit it by hand, or pick an allowed value when the problem is a value outside a list. |
@@ -269,11 +269,10 @@ STIX 2.1 requires for a new version. The envelope or bundle around the objects i
 | `app.py` | Flask routes and the command line. |
 | `profiles.py` | Reads and checks the profile folder. |
 | `service.py` | Validation, fix preview and the guided builder's requests, independent of Flask. |
-| `builder.py` | The guided builder: steps from `question_order`, objects from answers, and the linker. |
+| `builder.py` | The guided builder. `Context` holds one request and makes its steps (`plan_steps`) and objects (`generate`); `Slot` is one step and `Linker` adds the links. |
 | `stixschema.py` | The properties STIX (and extension schemas) require of each type, as wizard fields. |
 | `guidance.py` | One guidance builder per error type. |
 | `explain.py` | Why an object fails a property rule, and values that would make it pass. |
-| `introspect.py` | Thin adapter over the validator's rule matching helpers (see below). |
 | `fixes.py` | Applies fix operations and describes the changes. |
 | `documents.py` | Envelope, bundle and list handling. |
 | `templates/`, `static/` | The GUI: plain HTML, CSS and JavaScript, no build step. |

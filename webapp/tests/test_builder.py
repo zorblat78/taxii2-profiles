@@ -646,3 +646,35 @@ def test_a_required_answer_of_an_uploaded_object_is_not_cleared():
     result = generate(template, document, answers)
     assert any('required, so it was not cleared' in p for p in result['problems'])
     assert not any(c['kind'] == 'modified' for c in result['changes'])
+
+
+@pytest.mark.parametrize('coverage', ['full', 'covered', 'partial'])
+def test_references_are_never_filled_with_objects_the_rule_refuses(coverage):
+    """object_refs is required by STIX, but only organizations may be listed there."""
+    template = {
+        'name': 'Refs', 'allow_additional': True,
+        'object_limits': {
+            'report': {'min_count': 1, 'id_map': [{'name': 'report', 'ids': ['report'], 'min_count': 1, 'max_count': 1}]},
+            'identity': {'min_count': 0, 'id_map': [{
+                'name': 'victim', 'ids': ['victim'], 'min_count': 0, 'max_count': None,
+                'property_rules': {'identity_class': {'rule_type': 'enum', 'values': ['organization']}}}]}},
+        'embedded_references': [{'id': 'report', 'property_paths': ['object_refs'], 'coverage': coverage,
+                                 'optional': False, 'target_ids': ['victim']}],
+        'question_order': [{'id': 'report', 'type': 'report'}],
+    }
+
+    def identity(number, identity_class):
+        return {'type': 'identity', 'spec_version': '2.1', 'id': f'identity--00000000-0000-4000-8000-{number:012d}',
+                'created': TS, 'modified': TS, 'name': identity_class, 'identity_class': identity_class}
+    refused, accepted = identity(1, 'individual'), identity(2, 'organization')
+
+    def refs(result):
+        return next(o for o in result['document']['objects'] if o['type'] == 'report').get('object_refs')
+
+    result = build_with_defaults(template, {'objects': [refused]})
+    assert not refs(result) and result['links'] == []
+    assert any('needs object_refs, but no object in the submission' in p for p in result['problems'])
+
+    result = build_with_defaults(template, {'objects': [refused, accepted]})
+    assert refs(result) == [accepted['id']] and result['problems'] == []
+    assert result['result']['status'] == 'pass'

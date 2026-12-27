@@ -35,15 +35,6 @@ STIX_TYPES_PATH = REPO_ROOT / 'stix_types.json'
 _schema_cache: Dict[Path, Dict[str, Any]] = {}
 
 
-def _schema(path: Optional[str | Path] = None) -> Dict[str, Any]:
-    """The JSON file at path (default: schema.json in the repository), read once and cached."""
-    key = Path(path or DEFAULT_SCHEMA_PATH).resolve()
-    if key not in _schema_cache:
-        with open(key, 'r', encoding='utf-8') as fh:
-            _schema_cache[key] = json.load(fh)
-    return _schema_cache[key]
-
-
 class InputError(ValueError):
     """The profile or the submission could not be read."""
 
@@ -53,6 +44,15 @@ class InputError(ValueError):
         super().__init__(message)
         self.which = which
         self.message = message
+
+
+def _schema(path: Optional[str | Path] = None) -> Dict[str, Any]:
+    """The JSON file at path (default: schema.json in the repository), read once and cached."""
+    key = Path(path or DEFAULT_SCHEMA_PATH).resolve()
+    if key not in _schema_cache:
+        with open(key, 'r', encoding='utf-8') as fh:
+            _schema_cache[key] = json.load(fh)
+    return _schema_cache[key]
 
 
 def parse_json(text_or_value: Any, which: str) -> Any:
@@ -212,12 +212,12 @@ def build(profile_in: Any, document_in: Any, answers: Any, options: Optional[Dic
     out: Dict[str, Any] = {'status': 'ok', 'seed': ctx.seed, 'timestamp': ctx.timestamp,
                            'warnings': builder.question_order_problems(validator, profile, ctx.extension_dir)}
     if not generate:
-        out['steps'] = builder.plan_steps(ctx)
+        out['steps'] = ctx.plan_steps()
         return out
 
     # Generated objects are applied like a fix, so the user sees the same change preview and
     # the result is validated exactly as an upload would be.
-    built = builder.generate(ctx)
+    built = ctx.generate()
     base = document if document is not None else {'objects': []}
     if built['operations']:
         shown = preview(profile, base, built['operations'], options)
@@ -226,7 +226,7 @@ def build(profile_in: Any, document_in: Any, answers: Any, options: Optional[Dic
     else:
         shown = {'changes': [], 'document': base, 'result': validate(profile, base, options)}
     result = shown['result']
-    for i in builder.supply_as_stix(ctx, result.get('errors') or []):
+    for i in ctx.supply_as_stix(result.get('errors') or []):
         result['errors'][i]['supply_as_stix'] = True
     out.update(steps=built['steps'], links=built['links'], problems=built['problems'],
                changes=shown['changes'], document=shown['document'], result=result)

@@ -11,9 +11,9 @@ for each one is in `docs/webapp-fix-flow.md`.
 flowchart TD
     A(["STIXTemplateValidator(schema, template, ...)"]) --> T1{"Template valid against schema.json?"}
     T1 -- no --> TX[["raise ValidationError"]]
-    T1 -- yes --> T2{"Semantic checks pass?<br/>type min_count covers rule min_counts,<br/>rule max_count not above type max_count,<br/>min not above max, scale_mappings sane"}
+    T1 -- yes --> T2{"Semantic checks pass?<br/>type min_count covers rule min_counts,<br/>rule max_count not above type max_count,<br/>min not above max, scale_mappings sane,<br/>question types fit stix_types.json when given"}
     T2 -- no --> TX
-    T2 -- yes --> T3["Load template: object_limits, id_map rules,<br/>relationship_rules, embedded_references,<br/>map rule id to object types"]
+    T2 -- yes --> T3["Load template: object_limits, id_map rules,<br/>relationship_rules, embedded_references.<br/>Give every rule a unique key such as identity 2,<br/>map rule id to object types"]
 
     T3 --> V(["validate_stix_document(payload)"])
     V --> N["Normalize input: TAXII envelope, bundle,<br/>list of objects or single object"]
@@ -31,7 +31,7 @@ flowchart TD
     G1 -- no --> S4["Step 4: id_map rules per type,<br/>first match wins, id_required. Errors: no_match,<br/>extra_matches (rule limit), unmatched_object"]
     G1 -- yes --> L
     S4 --> S5["Step 5: relationship rules. Errors:<br/>missing_relationship, extra_relationships,<br/>forbidden_relationship"]
-    S5 --> LM["Record self.matches:<br/>rule ids, unique rule keys, relationships by rule"]
+    S5 --> LM["Keep the RuleMatches that steps 4 and 5<br/>filled in as self.matches"]
     LM --> G2{"Any errors from step 4 or 5?"}
     G2 -- yes --> L
     G2 -- no --> S6["Step 6: embedded references. Errors:<br/>missing_embedded, forbidden_embedded"]
@@ -50,6 +50,10 @@ Error linking runs on every return path, including the early ones, because
 `validate_stix_document` calls `_link_errors` on whatever `_validate` returned. `matches` is
 reset to None at the start of every call and is only filled once step 5 has run, so it stays None
 whenever the run returned before step 4.
+
+`match_rules(document)` runs only the matching in steps 4 and 5 on the objects in the document. It drops
+the errors those steps find, returns its own `RuleMatches` and leaves `self.matches` alone. The web app's
+wizard uses it, because its unfinished documents usually fail an earlier step.
 
 ## 2. Building the object set and unresolved references (steps 1 and 2)
 
@@ -83,7 +87,7 @@ flowchart TD
     A["For each object"] --> B{"allow_additional false and type not<br/>in object_limits and not relationship?"}
     B -- yes --> E1[["forbidden_type<br/>one per object, not counted below"]]
     B -- no --> C["Group by type, counting resolved objects<br/>and placeholders too"]
-    C --> D{"Is relationship count valid?"}
+    C --> D{"For each type: is its count valid?<br/>relationships have no max_count check"}
     D -- "Count above type max_count" --> E2[["extra_matches, one per type<br/>rule_name empty: the type's own limit<br/>stix_ids = every object of the type"]]
     D -- "Count below type min_count" --> E3[["missing_type<br/>rule_name empty"]]
     D -- "Valid" --> R["Relationships moved aside for step 5"]
@@ -100,7 +104,7 @@ flowchart TD
     D -- no --> E["missing_extensions = required ones it lacks<br/>failed_properties = property rules that<br/>do not hold, see diagram 5"]
     D1 --> F{"Both lists empty?"}
     E --> F
-    F -- yes --> M["Match: give object the rule's ids,<br/>record this rule as its owner"]
+    F -- yes --> M["Match: give object the rule's ids,<br/>record this rule as its owner, and add it<br/>to RuleMatches under the rule's unique key"]
     F -- no --> NM["Keep (object, failures) as unmatched"]
     M --> C
     NM --> C
@@ -111,7 +115,7 @@ flowchart TD
     E4 --> RM
     E5 --> RM
     RM["remaining = unmatched objects only,<br/>so later rules never see matched ones"] --> B
-    B -- "no more rules" --> MR["Fill each candidate's matched_rule:<br/>the later rule that claimed it, or None"]
+    B -- "no more rules" --> MR["Fill each candidate's matched_rule:<br/>the later rule that claimed it, or None.<br/>List what is left in remaining as unmatched in RuleMatches"]
     MR --> IR{"id_required true and<br/>objects left in remaining?"}
     IR -- yes --> E6[["unmatched_object for each, with closest_rules:<br/>id_rule_failures against every rule of the type,<br/>sorted by fewest failures"]]
     IR -- no --> NEXT["Next type"]
@@ -163,7 +167,7 @@ flowchart TD
     V2 --> D
     F -- neither --> D
     M --> D
-    D -- "all checked" --> G["Give matches the rule's ids.<br/>Unless allow_passthrough, remove them from available"]
+    D -- "all checked" --> G["Give matches the rule's ids and add them to<br/>RuleMatches under the rule's unique key.<br/>Unless allow_passthrough, remove them from available"]
     G --> H{"Coverage for each side"}
     H -- covered --> H1["every object on this side has<br/>at least one matching relationship"]
     H -- full --> H2["every object on this side relates<br/>to every object on the other side"]
@@ -212,6 +216,8 @@ flowchart TD
 ```
 
 ## Error types by step
+
+Every error about one rule carries the rule's display name (`rule_name`) and its unique key (`rule_key`).
 
 | Step | Error types |
 |---|---|

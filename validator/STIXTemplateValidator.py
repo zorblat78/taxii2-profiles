@@ -57,10 +57,22 @@ class _ObjectLimitExceeded(Exception):
         self.level = level
 
 
-def _ref_type(ref: Any) -> str:
+def ref_type(ref: Any) -> str:
+    """The STIX type part of an id ('identity' for 'identity--1234...'), or '' if ref is not an id."""
     if isinstance(ref, str) and "--" in ref:
         return ref.split("--", 1)[0]
     return ""
+
+
+def get_path(obj: Any, path: str) -> Any:
+    """Read a dotted property path, such as an embedded_references property_paths entry. None when
+    any part of it is missing."""
+    current = obj
+    for part in path.split('.'):
+        if not isinstance(current, dict) or part not in current:
+            return None
+        current = current[part]
+    return current
 
 
 def embedded_rule_name(rule: Dict[str, Any]) -> str:
@@ -508,11 +520,15 @@ class STIXTemplateValidator:
         objects_by_id: Dict[str, List[Dict[str, Any]]] = {}
         rule_matches = RuleMatches()
         ignored_errors: List[ProfileValidationError] = []
+        # we can skip the more exhaustive _load_objects_by_type check since we only care about finding match rules
         for obj_type in self.object_limits.keys():
             self._load_objects_by_id(objects_by_id, obj_type, by_type.get(obj_type, []), ignored_errors, rule_matches)
 
         present_ids = {o.get('id') for objs in by_type.values() for o in objs if o.get('id')}
         self._validate_relationships(objects_by_id, relationships, present_ids, set(), rule_matches)
+
+        # we don't need to check embedded references since they aren't used to find matches
+
         return rule_matches
 
     def property_rule_holds(self, obj: Dict[str, Any], key: str, property_rule: Dict[str, Any]) -> bool:
@@ -604,7 +620,7 @@ class STIXTemplateValidator:
                     if ref in unresolved:
                         unresolved[ref].append(referrer)
                     else:
-                        pending.setdefault(_ref_type(ref), set()).add(ref)
+                        pending.setdefault(ref_type(ref), set()).add(ref)
                         referrers.setdefault(ref, []).append(referrer)
             if not pending:
                 break
@@ -660,7 +676,7 @@ class STIXTemplateValidator:
 
         elif behavior == "counted":
             for ref in sorted(unresolved):
-                all_objects.append({'type': _ref_type(ref), 'id': ref, PLACEHOLDER_KEY: True})
+                all_objects.append({'type': ref_type(ref), 'id': ref, PLACEHOLDER_KEY: True})
 
         elif behavior == "allowed":
             counts: Dict[str, int] = {}
@@ -669,13 +685,13 @@ class STIXTemplateValidator:
                     counts[obj.get('type')] = counts.get(obj.get('type'), 0) + 1
 
             for ref in sorted(unresolved):
-                ref_type = _ref_type(ref)
-                counts[ref_type] = counts.get(ref_type, 0) + 1
+                unresolved_type = ref_type(ref)
+                counts[unresolved_type] = counts.get(unresolved_type, 0) + 1
                 permitted = True
-                if not self.allow_additional and ref_type not in self.object_limits:
+                if not self.allow_additional and unresolved_type not in self.object_limits:
                     permitted = False
-                type_max = self.object_limits.get(ref_type, {}).get('max_count', None)
-                if type_max is not None and counts[ref_type] > type_max:
+                type_max = self.object_limits.get(unresolved_type, {}).get('max_count', None)
+                if type_max is not None and counts[unresolved_type] > type_max:
                     permitted = False
 
                 if permitted:
@@ -864,13 +880,13 @@ class STIXTemplateValidator:
             allowed_types = list(property_rule.get("values", []))
             if "value" in property_rule:
                 allowed_types.append(property_rule["value"])
-            return _ref_type(value) in allowed_types
+            return ref_type(value) in allowed_types
 
         if rule_type == "reference_list":
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 return False
             allowed_types = property_rule.get("values", [])
-            matching = [v for v in value if _ref_type(v) in allowed_types]
+            matching = [v for v in value if ref_type(v) in allowed_types]
             if not property_rule.get("allow_additional", False) and len(matching) != len(value):
                 return False
             return len(matching) >= property_rule.get("required_matches", 1)
@@ -951,7 +967,7 @@ class STIXTemplateValidator:
                 if ref in id_set:
                     return True
                 # an allowed unresolved object can only match by its type
-                return ref in allowed_unresolved and _ref_type(ref) in types
+                return ref in allowed_unresolved and ref_type(ref) in types
 
             matches: List[Dict[str, Any]] = []
             for relationship in available:
@@ -1036,7 +1052,7 @@ class STIXTemplateValidator:
                 if missing is not None:
                     errors.append(ProfileValidationError(
                         error_type='missing_relationship',
-                        obj_type=_ref_type(stix_id),
+                        obj_type=ref_type(stix_id),
                         rule_name=rule_name, rule_key=rule_key,
                         stix_ids=[stix_id],
                         details={'side': side, 'coverage': coverage, 'missing': missing},
@@ -1057,7 +1073,7 @@ class STIXTemplateValidator:
                 if len(by_endpoint[stix_id]) > limit:
                     errors.append(ProfileValidationError(
                         error_type='extra_relationships',
-                        obj_type=_ref_type(stix_id),
+                        obj_type=ref_type(stix_id),
                         rule_name=rule_name, rule_key=rule_key,
                         stix_ids=[stix_id],
                         additional_values=by_endpoint[stix_id],
@@ -1096,7 +1112,7 @@ class STIXTemplateValidator:
                 values: List[str] = []
                 present = False
                 for property_path in property_paths:
-                    field_value = self._get_referenced_field(obj, property_path)
+                    field_value = get_path(obj, property_path)
                     if field_value is None:
                         continue
                     present = True
@@ -1162,11 +1178,3 @@ class STIXTemplateValidator:
                 ))
 
         return errors
-
-    def _get_referenced_field(self, obj: Dict[str, Any], path_str: str) -> Any:
-        current_level: Any = obj
-        for path_part in path_str.split('.'):
-            if not isinstance(current_level, dict) or path_part not in current_level:
-                return None
-            current_level = current_level[path_part]
-        return current_level

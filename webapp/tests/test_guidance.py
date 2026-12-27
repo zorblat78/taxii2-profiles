@@ -245,3 +245,63 @@ def test_single_or_list_is_inferred_from_the_property_name():
     assert is_single_ref_path('created_by_ref')
     assert not is_single_ref_path('object_refs')
     assert not is_single_ref_path('extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs')
+
+
+# --------------------------------------------------------------------------- links to allowed objects only
+
+def _stix(obj_type, number, **properties):
+    stamp = '2026-01-01T00:00:00.000Z'
+    return {'type': obj_type, 'spec_version': '2.1', 'id': f'{obj_type}--00000000-0000-4000-8000-{number:012d}',
+            'created': stamp, 'modified': stamp, **properties}
+
+
+CAMPAIGN = _stix('campaign', 1, name='Campaign')
+ALLOWED = _stix('identity', 2, name='Allowed', identity_class='organization')
+NOT_ALLOWED = _stix('identity', 3, name='Not allowed', identity_class='individual')
+MALWARE = _stix('malware', 4, name='Malware', is_family=False)
+
+
+def _targets_profile(target_ids):
+    """Every campaign must target an identity of class organization (or anything, for None)."""
+    return {
+        'name': 'Links', 'allow_additional': True,
+        'object_limits': {
+            'campaign': {'min_count': 1, 'id_map': [{'name': 'campaign', 'ids': ['campaign'], 'min_count': 1, 'max_count': None}]},
+            'identity': {'min_count': 0, 'id_map': [{
+                'name': 'victim', 'ids': ['victim'], 'min_count': 0, 'max_count': None,
+                'property_rules': {'identity_class': {'rule_type': 'enum', 'values': ['organization']}}}]}},
+        'relationship_rules': [{
+            'name': 'targets', 'ids': ['targets'], 'relationship_type': 'targets', 'source_ids': ['campaign'],
+            'target_ids': target_ids, 'source_coverage': 'covered', 'target_coverage': 'partial'}],
+    }
+
+
+def _missing_link(target_ids, *objects):
+    result = service.validate(_targets_profile(target_ids), [CAMPAIGN, *objects])
+    assert [e['error_type'] for e in result['errors']] == ['missing_relationship']
+    return result['errors'][0]['guidance']
+
+
+def _new_targets(g):
+    return [op['object']['target_ref'] for f in g['fixes'] for op in f['operations'] if op['op'] == 'add_object']
+
+
+def test_missing_relationship_never_links_to_an_object_the_rule_refuses():
+    g = _missing_link(['victim'], NOT_ALLOWED, MALWARE)
+    assert g['fixes'] == [] and g['options'] == []
+    text = ' '.join(g['lines'])
+    assert 'No object in the submission can be its target. Add one' in text
+    assert 'accepts an identity where' in text and 'organization' in text
+
+
+def test_missing_relationship_offers_only_accepted_objects_or_any_when_unrestricted():
+    assert _new_targets(_missing_link(['victim'], ALLOWED, NOT_ALLOWED, MALWARE)) == [ALLOWED['id']]
+    assert _new_targets(_missing_link(None, NOT_ALLOWED, MALWARE)) == [NOT_ALLOWED['id'], MALWARE['id']]
+
+
+def test_an_existing_relationship_to_a_refused_object_is_not_offered_for_change():
+    def related_to(target):
+        return _stix('relationship', 5, relationship_type='related-to', source_ref=CAMPAIGN['id'], target_ref=target['id'])
+    assert _missing_link(['victim'], ALLOWED, NOT_ALLOWED, related_to(NOT_ALLOWED))['options'] == []
+    options = _missing_link(['victim'], ALLOWED, NOT_ALLOWED, related_to(ALLOWED))['options']
+    assert [o['id'] for o in options] == [related_to(ALLOWED)['id']]

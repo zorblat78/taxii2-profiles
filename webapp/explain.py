@@ -1,6 +1,6 @@
 """Explain why an object does not meet a profile rule, and suggest concrete changes.
 
-Whether a rule holds is always decided by the validator (introspect.property_rule_holds). This
+Whether a rule holds is always decided by the validator (its property_rule_holds method). This
 module only words the reason and proposes values that would make the rule hold.
 """
 
@@ -9,8 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, List, Optional
 
-from . import introspect
-from .documents import get_path, ref_type
+from validator.STIXTemplateValidator import get_path, ref_type
 
 # Most alternative values or target objects offered as separate fixes for one failed check.
 MAX_CANDIDATES = 5
@@ -92,7 +91,7 @@ def explain_property(validator, obj: Dict[str, Any], key: str, rule: Dict[str, A
                      doc_objects: List[Dict[str, Any]], known_failing: bool = False) -> Optional[Dict[str, Any]]:
     """None if the rule holds; otherwise {'text': ..., 'fixes': [...]}. known_failing skips the
     check when the validator already reported this rule as failing."""
-    if not known_failing and introspect.property_rule_holds(validator, obj, key, rule):
+    if not known_failing and validator.property_rule_holds(obj, key, rule):
         return None
     obj_id = obj.get('id')
     rt = rule.get('rule_type')
@@ -201,7 +200,7 @@ def explain_property(validator, obj: Dict[str, Any], key: str, rule: Dict[str, A
 
         def element_ok(element, orule):
             """True if one list entry meets every property rule of one object rule."""
-            return all(introspect.property_rule_holds(validator, element, k, r)
+            return all(validator.property_rule_holds(element, k, r)
                        for k, r in orule.get('property_rules', {}).items())
 
         problems = []
@@ -215,12 +214,12 @@ def explain_property(validator, obj: Dict[str, Any], key: str, rule: Dict[str, A
                         continue
                     sub_fixes = []
                     for k, r in orule.get('property_rules', {}).items():
-                        if r.get('rule_type') == 'enum' and not introspect.property_rule_holds(validator, element, k, r) and k in element:
+                        if r.get('rule_type') == 'enum' and not validator.property_rule_holds(element, k, r) and k in element:
                             sub_fixes.append((k, r.get('values', [None])[0]))
                     # only when the enum values are the entry's only failures; otherwise
                     # changing them would not make the entry match
                     if sub_fixes and len(sub_fixes) == len([1 for k, r in orule.get('property_rules', {}).items()
-                                                            if not introspect.property_rule_holds(validator, element, k, r)]):
+                                                            if not validator.property_rule_holds(element, k, r)]):
                         new_list = json.loads(json.dumps(value))  # a deep copy of the list
                         for k, v in sub_fixes:
                             new_list[idx][k] = v

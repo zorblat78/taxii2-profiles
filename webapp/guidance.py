@@ -20,7 +20,8 @@ after a failed check. It makes one Context for the run and hands each error to t
 BUILDERS registered for that error's error_type. Each builder reads the error's details (filled
 in by validator/STIXTemplateValidator.py), looks up the rule it names, and returns a block made
 with _block(). Explanations of individual failed checks, and the fixes for them, come from
-explain.py; the rule lookups come from introspect.py.
+explain.py. Rules are always looked up by rule_key, never by rule_name: names are for display, and
+two rules can share one.
 """
 
 from __future__ import annotations
@@ -29,8 +30,11 @@ import re
 import uuid
 from typing import Any, Dict, List, Optional
 
-from . import explain, introspect
-from .documents import get_objects, index_by_id, ref_type, get_path, describe, is_single_ref_path
+from validator import RuleMatches
+from validator.STIXTemplateValidator import get_path, ref_type
+
+from . import explain
+from .documents import get_objects, index_by_id, describe, is_single_ref_path
 from .fixes import stix_now
 
 # Most alternatives (options, or fixes that each pick a different object) offered for one error,
@@ -54,7 +58,8 @@ class Context:
         self.objects = get_objects(document)
         self.by_id = index_by_id(self.objects)
         self.errors = errors
-        self.matches = introspect.stored_matches(validator)  # recorded by validate_stix_document
+        # recorded by validate_stix_document; None when it stopped before rules were matched
+        self.matches = validator.matches or RuleMatches()
 
     def related(self, e, error_type: str) -> List[Any]:
         """The errors of one type that the validator linked to e (e.related_errors)."""
@@ -231,7 +236,7 @@ def _no_match(ctx: Context, e) -> Dict[str, Any]:
     of the type that could be changed to match (see _rule_candidates). When every candidate is
     already counted by a later rule, or there is none, it says that adding a new object is the simpler fix.
     """
-    rule = introspect.rule_for_key(ctx.v, e.rule_key)
+    rule = ctx.v.rule_by_key.get(e.rule_key, {})
     required, found = e.details.get('required', 1), e.details.get('found', 0)
     wants = explain.describe_id_rule(rule)
     g = _block(f"Rule “{e.rule_name}” needs {_plural(required, e.obj_type)} that "
@@ -270,7 +275,7 @@ def _unmatched_object(ctx: Context, e) -> Dict[str, Any]:
     # closest_rules is already ordered by how few checks fail
     for closest in e.details.get('closest_rules', []):
         name = closest.get('rule_name')
-        rule = introspect.rule_for_key(ctx.v, closest.get('rule_key'))
+        rule = ctx.v.rule_by_key.get(closest.get('rule_key'), {})
         if not rule:
             continue
         problems = explain.explain_failures(ctx.v, obj, rule, closest, ctx.objects)
@@ -321,7 +326,7 @@ def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
     """
     stix_id = _object_id(e)
     reason = e.details.get('reason')
-    rule = introspect.rule_for_key(ctx.v, e.rule_key)
+    rule = ctx.v.rule_by_key.get(e.rule_key, {})
 
     rel = ctx.by_id.get(stix_id, {})
     g = _block(f"The {ctx.label(stix_id)} is not allowed.", objects=[stix_id])
@@ -339,11 +344,24 @@ def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
     elif reason == 'unmatched':
         g['lines'].append("It matches no relationship rule, and the profile does not allow other relationships (allow_additional_relationships is false).")
         for r in ctx.v.relationship_rules:
-            src = ', '.join(sorted(introspect.types_for_rule_ids(ctx.v, r.get('source_ids')))) or 'anything'
-            tgt = ', '.join(sorted(introspect.types_for_rule_ids(ctx.v, r.get('target_ids')))) or 'anything'
+            src = ', '.join(sorted(ctx.v.types_for_rule_ids(r.get('source_ids')))) or 'anything'
+            tgt = ', '.join(sorted(ctx.v.types_for_rule_ids(r.get('target_ids')))) or 'anything'
             g['lines'].append(f"Allowed: “{r.get('name')}”, {src} --{r.get('relationship_type') or 'any type'}--> {tgt}.")
     g['fixes'].append(_remove_fix(ctx, stix_id, "Remove the"))
     return g
+
+
+def _wanted_objects(ctx: Context, rule_ids: Optional[List[str]]) -> List[str]:
+    """A line for each id_map rule that assigns any of the given rule ids, saying what an object
+    that matches it looks like. Used when the submission has no such object to link to."""
+    lines = []
+    for obj_type, rules in ctx.v.object_property_map.items():
+        for r in rules:
+            if set(r.get('ids', [])) & set(rule_ids or []):
+                wants = explain.describe_id_rule(r)
+                lines.append(f"Rule “{r.get('name')}” accepts " + (f"{article(obj_type)} where " + "; ".join(wants)
+                                                                  if wants else f"any {obj_type}") + ".")
+    return lines
 
 
 def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
@@ -351,20 +369,23 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
 
     details.side says whether the object should be the source or the target. With full coverage
     the validator lists the exact partners it must be related to (details.missing); otherwise
-    any one relationship to an allowed partner will do. Fixes add new relationships, prefilled
+    any one relationship to an allowed partner will do. Only objects the rule accepts are ever
+    offered; when there is none, it says what to add instead. Fixes add new relationships, prefilled
     with the enum properties the rule requires. Separately, existing relationships from/to the
     object that almost match the rule are offered as options with the changes they need, and a
     relationship that already matches but was claimed by an earlier rule is reported as a
     conflict in the profile itself.
     """
     stix_id = _object_id(e)
-    rule = introspect.rule_for_key(ctx.v, e.rule_key)
+    rule = ctx.v.rule_by_key.get(e.rule_key, {})
     side, coverage = e.details.get('side'), e.details.get('coverage')
     missing = e.details.get('missing') or []
     rel_type = rule.get('relationship_type')
     shown_type = rel_type or 'related-to'
     related_line = None
-    other_rule_ids = rule.get('target_ids' if side == 'source' else 'source_ids')
+    other_side = 'target' if side == 'source' else 'source'
+    other_rule_ids = rule.get(other_side + '_ids')
+    allowed_others = ctx.ids_for_rule_ids(other_rule_ids)  # None: the rule accepts any object there
 
     # Properties the rule requires on its relationships: an enum can be prefilled with its first
     # allowed value; anything else is only described, for the user to fill in.
@@ -396,13 +417,18 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
     else:
         g = _block(f"{ctx.label(stix_id)} needs at least one “{shown_type}” relationship as the {side} "
                    f"for rule “{e.rule_name}”, and has none.", objects=[stix_id])
-        # possible partners: objects that matched the rule's other side, or, if that side is
+        # possible partners: objects that matched the rule's other side, or, only when that side is
         # unrestricted, every non-relationship object in the submission (but not the object itself)
-        partners = [p for p in (ctx.ids_for_rule_ids(other_rule_ids) or
-                                [o['id'] for o in ctx.objects if o.get('type') != 'relationship' and o.get('id')])
-                    if p != stix_id]
+        partners = allowed_others
+        if partners is None:
+            partners = [o['id'] for o in ctx.objects if o.get('type') != 'relationship' and o.get('id')]
+        partners = [p for p in partners if p != stix_id]
         if partners:
             related_line = "It could be related to:"
+        else:
+            g['lines'].append(f"No {'other ' if allowed_others else ''}object in the submission can be its {other_side}. "
+                              f"Add one, then relate it to this object.")
+            g['lines'].extend(_wanted_objects(ctx, other_rule_ids))
 
     for p in partners[:MAX_OPTIONS]:
         src, tgt = (stix_id, p) if side == 'source' else (p, stix_id)
@@ -422,10 +448,14 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
             continue
         if rel.get('id') in ctx.matches.relationships_by_rule.get(e.rule_key, []):
             continue
+        # its other end is an object the rule does not accept: no change to its type or properties
+        # would make it count, so it is not offered
+        if allowed_others is not None and rel.get(other_side + '_ref') not in allowed_others:
+            continue
         # which (earlier) rule, if any, already counts this relationship
         owner_keys = ctx.matches.rules_of_object.get(rel.get('id'))
-        owner = introspect.rule_for_key(ctx.v, owner_keys[0]).get('name') if owner_keys else None
-        if owner and introspect.relationship_matches_rule(ctx.v, rel, rule):
+        owner = ctx.v.rule_by_key.get(owner_keys[0], {}).get('name') if owner_keys else None
+        if owner and ctx.v.relationship_matches_rule(rel, rule):
             # It would satisfy this rule, but the earlier rule keeps it. Adding relationships
             # cannot help, so the "add relationship" fixes are withdrawn.
             g['lines'].append(f"The existing {ctx.label(rel['id'])} already meets this rule, but the earlier rule "
@@ -579,7 +609,7 @@ def _missing_embedded(ctx: Context, e) -> Dict[str, Any]:
          them, or remove the unreferenced targets.
     """
     stix_id = _object_id(e)
-    rule = introspect.rule_for_key(ctx.v, e.rule_key)
+    rule = ctx.v.rule_by_key.get(e.rule_key, {})
     paths = _rule_paths(rule, e)
     list_paths = [p for p in paths if not is_single_ref_path(p)]
     single_paths = [p for p in paths if is_single_ref_path(p)]
@@ -613,7 +643,7 @@ def _missing_embedded(ctx: Context, e) -> Dict[str, Any]:
     if stix_id:
         g = _block(f"{ctx.label(stix_id)} has no {where}, which rule “{e.rule_name}” requires.", objects=[stix_id])
         if not targets:
-            types = ', '.join(sorted(introspect.types_for_rule_ids(ctx.v, rule.get('target_ids')))) or 'target'
+            types = ', '.join(sorted(ctx.v.types_for_rule_ids(rule.get('target_ids')))) or 'target'
             g['lines'].append(f"The submission has no object it could point at ({types}). Add one and reference it here, or remove this object.")
             g['fixes'].append(_remove_fix(ctx, stix_id))
             return g
@@ -674,7 +704,7 @@ def _forbidden_embedded(ctx: Context, e) -> Dict[str, Any]:
     list where one reference is expected) and it offers to replace it with the allowed targets.
     """
     stix_id = _object_id(e)
-    rule = introspect.rule_for_key(ctx.v, e.rule_key)
+    rule = ctx.v.rule_by_key.get(e.rule_key, {})
     targets = _embedded_targets(ctx, rule)
     path = e.paths[0]
     single = is_single_ref_path(path)
