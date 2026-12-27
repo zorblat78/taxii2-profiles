@@ -100,6 +100,53 @@ function diagramConfig(objects, showReportRefs) {
 }
 
 /**
+ * Make the links follow their objects, once the layout has settled.
+ *
+ * vis-network bends each link through an invisible node of its own, which the layout places and which
+ * then stays where it is, so the middle of the link and its label would be left behind when an object
+ * is dragged. This gives each link a fixed bend instead, relative to its two ends: about the bend the
+ * layout gave it, or an even fan for several links between the same two objects.
+ *
+ * @param {vis.Network} graph The vis-network graph.
+ * @param {vis.DataSet} edges The links of the graph.
+ */
+function attachLinks(graph, edges) {
+  // the links between the same two objects, in either direction; hidden ones (from makeHulls) apart
+  const groups = new Map();
+  for (const edge of edges.get()) {
+    const key = JSON.stringify([[edge.from, edge.to].sort(), !!edge.hidden]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(edge);
+  }
+  const changes = [];
+  for (const group of groups.values()) {
+    // bends are positive to one side of the pair of objects and negative to the other
+    const links = group.map(({ id, from, to }) => {
+      const side = from > to ? -1 : 1; // the sides swap for a link in the other direction
+      if (from === to) return { id, side, bend: 0 };
+      const [a, b, middle] = [from, to, `edgeId:${id}`].map((node) => graph.getPosition(node));
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      // how far the invisible node is from the straight line, as a part of the line's length
+      const offset = (dy * (middle.x - a.x) - dx * (middle.y - a.y)) / (dx ** 2 + dy ** 2 || 1);
+      // the vis-network roundness that bends a link about that far, up to 0.5 to avoid huge arcs
+      const roundness = Math.min(0.5, (Math.sqrt(1 + 5.1 * Math.abs(offset)) - 1) / 2);
+      return { id, side, bend: side * Math.sign(offset) * roundness };
+    });
+    if (links.length > 1) {
+      // spread them evenly, in the order they are in, so that their labels stay apart
+      links.sort((a, b) => a.bend - b.bend);
+      const step = Math.min(0.4, 1.6 / (links.length - 1));
+      links.forEach((link, i) => { link.bend = (i - (links.length - 1) / 2) * step; });
+    }
+    for (const { id, side, bend } of links) {
+      const type = side * bend > 0 ? 'curvedCW' : 'curvedCCW';
+      changes.push({ id, smooth: { enabled: true, type, roundness: Math.abs(bend) } });
+    }
+  }
+  edges.update(changes);
+}
+
+/**
  * Draw objects into a diagram box, replacing any earlier drawing.
  *
  * The arguments are remembered so the diagram can be redrawn when the checkboxes change. Called by
@@ -144,6 +191,8 @@ function drawDiagram(objects, flagged, onPick, boxId = 'diagram') {
     })));
     const hulls = makeHulls(objs, kinds, nodes, edges, flagged);
     diagram.view = window.stix2viz.makeGraphView(box, nodes, edges, stixIdToObject, config);
+    // before showHulls, which moves objects when the layout has settled
+    diagram.view.graph.once('stabilized', () => attachLinks(diagram.view.graph, edges));
     if (hulls.length) {
       showHulls(diagram.view, hulls, box, () => {
         note.textContent += ' Some outlines overlap, so one of them also covers an object it does not list. Drag objects apart to see which.';
