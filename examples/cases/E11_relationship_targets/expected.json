@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "missing_embedded",
-          "missing_values": [
+          "missing_references": [
             "relationship--68756c68-98a5-5d70-8052-423e198d3688"
           ]
         }

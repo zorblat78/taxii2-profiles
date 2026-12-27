@@ -110,18 +110,29 @@ def test_no_match_lists_candidates():
 
 def test_max_count_errors_list_objects():
     validator, doc = case('L3_type_max_count', 'reject_two.json')
-    err = only(validator.validate_stix_document(doc), 'forbidden_type')
-    assert sorted(err.details['objects']) == sorted(o['id'] for o in doc['objects'] if o['type'] == 'incident')
+    err = only(validator.validate_stix_document(doc), 'extra_matches')
+    assert sorted(err.stix_ids) == sorted(o['id'] for o in doc['objects'] if o['type'] == 'incident')
+    assert err.rule_name == ''  # the type's own limit, no rule behind it
+    assert err.message == "Object type 'incident' has more instances than allowed by max_count (2 > 1)."
 
     validator, doc = case('R3_rule_max_count', 'reject_two.json')
+    err = only(validator.validate_stix_document(doc), 'extra_matches')
+    assert len(err.stix_ids) == 2 and all(i.startswith('impact--') for i in err.stix_ids)
+    assert err.message == "Rule 'availability' for object type 'impact' matched more instances than allowed by max_count (2 > 1)."
+
+
+def test_forbidden_type_names_the_object():
+    validator, doc = case('L1_allow_additional_false', 'reject_unlisted_malware.json')
     err = only(validator.validate_stix_document(doc), 'forbidden_type')
-    assert len(err.details['matched']) == 2 and all(i.startswith('impact--') for i in err.details['matched'])
+    malware = next(o['id'] for o in doc['objects'] if o['type'] == 'malware')
+    assert err.stix_ids == [malware] and err.rule_name == ''
+    assert err.message == f"Object type 'malware' is forbidden by the profile; found {malware}."
 
 
 def test_source_max_lists_relationships():
     validator, doc = case('X11_source_and_target_max', 'reject_source_max.json')
     err = only(validator.validate_stix_document(doc), 'forbidden_relationship')
-    rels = [o for o in doc['objects'] if o['type'] == 'relationship' and o['source_ref'] == err.stix_id]
+    rels = [o for o in doc['objects'] if o['type'] == 'relationship' and o['source_ref'] == err.stix_ids[0]]
     assert sorted(err.details['relationships']) == sorted(r['id'] for r in rels)
 
 
@@ -161,7 +172,7 @@ def test_validation_records_matches():
             doc = load_json(doc_path)
             errors = validator.validate_stix_document(doc)
             if validator.last_matches is None:
-                assert errors and all(e.error_type in ('invalid_stix', 'object_limit_exceeded', 'forbidden_type',
+                assert errors and all(e.error_type in ('invalid_stix', 'object_limit_exceeded', 'forbidden_type', 'extra_matches',
                                                        'missing_type', 'unresolved_reference') for e in errors), \
                     f"{case_dir.name}/{doc_path.name}"
                 continue
@@ -222,8 +233,7 @@ def test_final_pass_links_errors():
             errors = validator.validate_stix_document(load_json(doc_path))
             for i, e in enumerate(errors):
                 assert 'related_ids' in e.details and 'related_errors' in e.details
-                if e.stix_id:
-                    assert e.details['related_ids'][0] == e.stix_id
+                assert e.details['related_ids'][:len(e.stix_ids)] == e.stix_ids
                 for j in e.details['related_errors']:
                     assert j != i and i in errors[j].details['related_errors']
                     assert set(e.details['related_ids']) & set(errors[j].details['related_ids'])
@@ -375,7 +385,7 @@ def test_full_coverage_counts_references_at_every_path():
     validator, doc = _malware_case('accept_single_analysis.json', coverage='full', property_paths=['sample_ref'])
     e = only(validator.validate_stix_document(doc), 'missing_embedded')
     assert e.path == 'sample_ref' and 'paths' not in e.details
-    assert e.missing_values == [o['id'] for o in doc['objects'] if o.get('name') == 'payload.dll']
+    assert e.missing_references == [o['id'] for o in doc['objects'] if o.get('name') == 'payload.dll']
 
 
 def test_an_object_is_missing_the_reference_only_when_every_path_is_empty():
@@ -385,7 +395,7 @@ def test_an_object_is_missing_the_reference_only_when_every_path_is_empty():
     del analysis['sample_ref']
     del analysis['analysis_sco_refs']
     analysis['result'] = 'malicious'
-    errors = [e for e in validator.validate_stix_document(doc) if e.stix_id == analysis['id']]
+    errors = [e for e in validator.validate_stix_document(doc) if e.stix_ids == [analysis['id']]]
     e = only(errors, 'missing_embedded')
     assert e.path == 'sample_ref, analysis_sco_refs'
     assert e.details['paths'] == ['sample_ref', 'analysis_sco_refs']

@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "forbidden_relationship",
-          "stix_id": "incident--6bf7cae1-56e1-5b51-823b-a01024bbce02",
+          "stix_ids": ["incident--6bf7cae1-56e1-5b51-823b-a01024bbce02"],
           "details": {
             "reason": "source_max",
             "max": 1,
@@ -27,7 +27,7 @@
       "errors": [
         {
           "error_type": "forbidden_relationship",
-          "stix_id": "identity--4f8f0058-c9b5-507b-b2ac-b77403feac98",
+          "stix_ids": ["identity--4f8f0058-c9b5-507b-b2ac-b77403feac98"],
           "details": {
             "reason": "target_max",
             "max": 1,

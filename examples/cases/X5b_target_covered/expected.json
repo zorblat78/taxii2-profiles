@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "missing_relationship",
-          "stix_id": "identity--bb40be93-b02e-5634-9030-cf24b49b3cee",
+          "stix_ids": ["identity--bb40be93-b02e-5634-9030-cf24b49b3cee"],
           "details": {
             "side": "target",
             "coverage": "covered"

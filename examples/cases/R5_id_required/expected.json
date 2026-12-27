@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "unmatched_object",
-          "stix_id": "identity--5d92a0dc-41e6-587b-8305-159e68aea1ce"
+          "stix_ids": ["identity--5d92a0dc-41e6-587b-8305-159e68aea1ce"]
         }
       ]
     }

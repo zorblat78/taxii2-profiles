@@ -230,7 +230,8 @@ wizard after a new version is deployed instead of a cached copy.
 |---|---|---|
 | Profile errors | The profile's own problems. Profiles are checked at startup, so a bad profile shows as not valid in the list. | none |
 | `missing_type` | How many objects of the type are missing, and what each of the type's rules needs. | none (new content is needed) |
-| `forbidden_type` | The type is not allowed, or the type or a rule has too many objects. | Remove the object, or choose which objects to remove. |
+| `forbidden_type` | The type is not allowed, and which types are. | Remove the object. |
+| `extra_matches` | The type, or a rule, has too many objects, and how many to remove. | Choose which objects to remove. |
 | `no_match` | What the rule requires, and for each object of that type why it does not match. Objects that match no rule are listed first; objects already claimed by an earlier rule are flagged (first match wins). | Per-object property changes (enum values, string list values, references, list entries), combined into one fix when there are several. |
 | `unmatched_object` | Why the object fails each rule of its type. Rules that are short of objects (`no_match`) come first, since matching one fixes both errors. | Changes to match a rule, or remove the object. |
 | `forbidden_relationship` | The relationship and why it is not allowed (wrong source/target, no matching rule, or too many per object). | Remove it, or point it at an allowed source/target. For `source_max`/`target_max`, choose which to remove. |
@@ -277,7 +278,7 @@ Outside `webapp/`, `lambda/lambda_function.py` is the AWS Lambda entry point and
 Besides `validate_stix_document`, the guidance uses the rule matches that call records in
 `validator.last_matches` (so nothing is matched twice), the validator's public helpers
 (`property_rule_holds`, `relationship_matches_rule`, `types_for_rule_ids`) and the
-details carried by errors (`no_match` `candidates` with their failing checks, `unmatched_object` `closest_rules`, `related_errors`, `forbidden_type` `objects` / `matched`,
+details carried by errors (`no_match` `candidates` with their failing checks, `unmatched_object` `closest_rules`, `related_errors`, the counted objects in `extra_matches` `stix_ids`,
 `source_max` / `target_max` `relationships`, covered `missing_embedded` `sources`). See
 `validator/README.md`. The app re-implements no rule logic, so its suggestions follow whatever the
 validator enforces.

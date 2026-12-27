@@ -29,16 +29,22 @@ flowchart TD
     S3 --> G1{"Any errors from step 2 or 3?"}
     G1 -- no --> S4["Step 4: id_map rules per type<br/>first match wins, id_required"]
     G1 -- yes --> R1[["return errors"]]
-    S4 --> S5["Step 5: relationship rules<br/>record last_matches"]
-    S5 --> G2{"Any errors from step 4 or 5?"}
+    S4 --> S5["Step 5: relationship rules"]
+    S5 --> LM["Record self.last_matches:<br/>rule ids, rule names, relationships by rule"]
+    LM --> G2{"Any errors from step 4 or 5?"}
     G2 -- yes --> L
     G2 -- no --> S6["Step 6: embedded references"]
-    S6 --> L["Link errors: add related_ids and<br/>related_errors to every error"]
+    S6 --> L["Link errors: add related_ids and<br/>related_errors (list positions) to every error"]
     L --> R2[["return errors<br/>empty list = valid"]]
 ```
 
 Steps 0, 0b, 1 and 1b stop at the first failure. Steps 2 and 3 collect all their errors, then stop.
 Steps 4 and 5 always both run. Step 6 runs only when nothing else failed.
+
+Error linking runs on every return path, including the early ones above, because
+`validate_stix_document` calls `_link_errors` on whatever `_validate` returned. `last_matches` is
+reset to None at the start of every call and is only filled once step 5 has run, so it stays None
+whenever the run returned before step 4.
 
 ## 2. Building the object set and unresolved references (steps 1 and 2)
 
@@ -70,12 +76,12 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["For each object"] --> B{"allow_additional false and type not<br/>in object_limits and not relationship?"}
-    B -- yes --> E1[["forbidden_type<br/>rule = allow_additional"]]
+    B -- yes --> E1[["forbidden_type<br/>one per object"]]
     B -- no --> C["Group by type"]
     C --> D{"Count above type max_count?<br/>relationships exempt"}
-    D -- yes --> E2[["forbidden_type<br/>rule = max_count, one per type"]]
+    D -- yes --> E2[["extra_matches<br/>no rule name, one per type,<br/>stix_ids = its objects"]]
     C --> F{"Count below type min_count?"}
-    F -- yes --> E3[["missing_type<br/>rule = min_count"]]
+    F -- yes --> E3[["missing_type<br/>no rule name"]]
     C --> R["Relationships moved aside for step 5"]
 ```
 
@@ -84,29 +90,34 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["For each type in object_limits:<br/>remaining = all objects of that type"] --> B["Next id_map rule, in template order"]
-    B --> C["For each object still in remaining"]
+    B --> C["For each object still in remaining:<br/>failures = id_rule_failures(obj, rule)"]
     C --> D{"Placeholder object?"}
-    D -- yes --> D1{"Rule has no required_extensions<br/>and no property_rules?"}
-    D -- no --> E{"Has every required_extension?"}
-    E -- no --> NM["No match"]
-    E -- yes --> F{"Every property rule holds?<br/>see diagram 5"}
-    F -- no --> NM
-    F -- yes --> M
-    D1 -- yes --> M["Match: give object the rule's ids,<br/>remove it from remaining<br/>so later rules never see it"]
-    D1 -- no --> NM
+    D -- yes --> D1["Every required_extension and<br/>every property rule counts as failed"]
+    D -- no --> E["missing_extensions = required ones it lacks<br/>failed_properties = property rules that<br/>do not hold, see diagram 5"]
+    D1 --> F{"Both lists empty?"}
+    E --> F
+    F -- yes --> M["Match: give object the rule's ids,<br/>record this rule as its owner"]
+    F -- no --> NM["Keep (object, failures) as unmatched"]
     M --> C
     NM --> C
     C -- "all checked" --> K{"Matched count vs rule limits"}
-    K -- "below min_count, default 1" --> E4[["no_match<br/>with candidates and why they failed"]]
-    K -- "above max_count" --> E5[["forbidden_type<br/>rule = rule name"]]
-    K -- ok --> B
-    E4 --> B
-    E5 --> B
-    B -- "no more rules" --> IR{"id_required true and<br/>objects left in remaining?"}
-    IR -- yes --> E6[["unmatched_object for each,<br/>with closest_rules"]]
+    K -- "below min_count, default 1" --> E4[["no_match: candidates = this rule's<br/>unmatched objects, reusing the failures above.<br/>Objects an earlier rule claimed are left out"]]
+    K -- "above max_count" --> E5[["extra_matches<br/>rule = rule name, stix_ids = matched objects"]]
+    K -- ok --> RM
+    E4 --> RM
+    E5 --> RM
+    RM["remaining = unmatched objects only,<br/>so later rules never see matched ones"] --> B
+    B -- "no more rules" --> MR["Fill each candidate's matched_rule:<br/>the later rule that claimed it, or None"]
+    MR --> IR{"id_required true and<br/>objects left in remaining?"}
+    IR -- yes --> E6[["unmatched_object for each, with closest_rules:<br/>id_rule_failures against every rule of the type,<br/>sorted by fewest failures"]]
     IR -- no --> NEXT["Next type"]
     E6 --> NEXT
 ```
+
+A placeholder (an unresolved object kept under `counted`) can only match a rule with no required
+extensions and no property rules. Each object is checked once per rule it reaches, and a `no_match`
+reuses those results instead of checking its candidates again. Because earlier rules' objects are
+never candidates, a candidate's `matched_rule` can only name a later rule.
 
 ## 5. Property rules (used by id_map rules, relationship rules and object_array)
 
@@ -185,7 +196,7 @@ flowchart TD
     G -- yes --> X3[["forbidden_embedded<br/>additional_values"]]
     G -- no --> H
     X3 --> H{"coverage = full and this source<br/>misses some targets?"}
-    H -- yes --> X4[["missing_embedded<br/>missing_values"]]
+    H -- yes --> X4[["missing_embedded<br/>missing_references"]]
     H -- no --> D
     X4 --> D
     D -- "all sources done" --> I{"coverage = covered and some target<br/>referenced by no source?"}
@@ -202,7 +213,7 @@ flowchart TD
 | 0, 1 | `object_limit_exceeded` |
 | 0b, 1b | `invalid_stix` |
 | 2 | `unresolved_reference` |
-| 3 | `forbidden_type`, `missing_type` |
-| 4 | `no_match`, `forbidden_type`, `unmatched_object` |
+| 3 | `forbidden_type`, `extra_matches`, `missing_type` |
+| 4 | `no_match`, `extra_matches`, `unmatched_object` |
 | 5 | `missing_relationship`, `forbidden_relationship` |
 | 6 | `missing_embedded`, `forbidden_embedded` |

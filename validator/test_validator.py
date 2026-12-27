@@ -77,9 +77,9 @@ def test_basic_incident_schema_report_must_list_every_object():
 
     errors = validator.validate_stix_document(doc)
 
-    assert [(e.error_type, e.rule_name, e.stix_id) for e in errors] == [
-        ('missing_embedded', 'report lists every object', report['id'])]
-    assert sorted(errors[0].missing_values) == sorted(left_out)
+    assert [(e.error_type, e.rule_name, e.stix_ids) for e in errors] == [
+        ('missing_embedded', 'report lists every object', [report['id']])]
+    assert sorted(errors[0].missing_references) == sorted(left_out)
 
 
 def test_basic_incident_schema_observed_data_report():

@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "missing_embedded",
-          "missing_values": [
+          "missing_references": [
             "impact--8d217cd5-4828-54a5-95a5-d0f13d1ee943"
           ]
         }

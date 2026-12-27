@@ -51,7 +51,7 @@ Companion to `validator-status.md`. Each phase lists the code work, then the exa
 - Add `stix2-validator` to `requirements.txt` or remove the import (decision 5).
 - Change "Python 3.7+" to 3.10+, or use `Union[...]`.
 - Remove `print(obj)` from `_validate_embedded_references`; delete or move `validator/temp.json`.
-- Fix the `forbodden_relationship` typo; use `None` defaults for list arguments in `ProfileValidationError`; include `missing_values` and `additional_values` in `to_dict()` and `__eq__`.
+- Fix the `forbodden_relationship` typo; use `None` defaults for list arguments in `ProfileValidationError`; include `missing_references` and `additional_values` in `to_dict()` and `__eq__`.
 - README sync: CLI path, real library API, `embedded_references` name for step 6, example paths. Fill the root `README.md`. Rewrite `examples/README.md` to match the new layout below.
 - Rename the duplicate `test_sightings_vs_report`.
 
@@ -95,12 +95,12 @@ Examples (small purpose-built envelopes, one profile per case folder):
 |---|---|---|---|
 | L1 | `allow_additional: false` | only listed types | add a `malware` object (`forbidden_type`) |
 | L2 | `allow_additional: true` | unlisted `malware` present | none |
-| L3 | type `max_count: 1` | 1 incident | 2 incidents (`forbidden_type`, found 2) |
+| L3 | type `max_count: 1` | 1 incident | 2 incidents (`extra_matches`, found 2) |
 | L4 | type `min_count: 2` | 2 impacts | 1 impact (`missing_type`) |
 | L5 | relationships ignore type limits | relationships with `allow_additional: false` | none |
 | R1 | first match wins | object matching rules A and B lands in A | B's `min_count: 1` then fails (`no_match`) |
 | R2 | rule `min_count` | 1 match | 0 matches (`no_match`) |
-| R3 | rule `max_count: 1` | 1 match | 2 matches (`forbidden_type`) |
+| R3 | rule `max_count: 1` | 1 match | 2 matches (`extra_matches`) |
 | R4 | `required_extensions` | incident with extension | incident without it (`no_match`) |
 | R5 | `id_required` | every identity matches a rule | one identity matches nothing (new error) |
 | P1 | `enum` | `impact_category: availability` | `integrity`; property missing |

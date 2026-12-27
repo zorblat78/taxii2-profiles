@@ -326,7 +326,6 @@ class STIXTemplateValidator:
         if self.max_objects is not None and len(envelope_objects) > self.max_objects:
             return [ProfileValidationError(
                 error_type='object_limit_exceeded',
-                rule_name='max_objects',
                 details={'max_objects': self.max_objects, 'found': len(envelope_objects), 'stage': 'envelope'},
             )]
 
@@ -341,7 +340,6 @@ class STIXTemplateValidator:
         except _ObjectLimitExceeded as exc:
             return [ProfileValidationError(
                 error_type='object_limit_exceeded',
-                rule_name='max_objects',
                 details={'max_objects': self.max_objects, 'stage': 'resolution', 'level': exc.level,
                          'analyzed': exc.analyzed, 'requested': len(exc.pending_refs),
                          'pending_refs': exc.pending_refs, 'pending_by_type': exc.pending_by_type},
@@ -388,7 +386,7 @@ class STIXTemplateValidator:
     # Final pass: link errors through the objects they involve
     # ------------------------------------------------------------------
 
-    _ID_LIST_DETAILS = ('objects', 'matched', 'relationships', 'sources', 'missing')
+    _ID_LIST_DETAILS = ('relationships', 'sources', 'missing')
 
     @classmethod
     def _error_ids(cls, error: ProfileValidationError) -> List[str]:
@@ -399,8 +397,7 @@ class STIXTemplateValidator:
             if isinstance(value, str) and value and value not in ids:
                 ids.append(value)
 
-        add(error.stix_id)
-        for v in error.missing_values + error.additional_values:
+        for v in error.stix_ids + error.missing_references + error.additional_values:
             add(v)
         details = error.details
         add(details.get('unresolved_ref'))
@@ -543,8 +540,7 @@ class STIXTemplateValidator:
         return [ProfileValidationError(
                     error_type='invalid_stix',
                     obj_type=v.obj_type,
-                    rule_name='stix2-validator',
-                    stix_id=v.stix_id,
+                    stix_ids=[v.stix_id],
                     details={'reason': v.message, 'stage': stage},
                 ) for v in self.spec_validator.validate_objects(objects)]
 
@@ -628,8 +624,7 @@ class STIXTemplateValidator:
         return ProfileValidationError(
             error_type='unresolved_reference',
             obj_type=referrer['type'],
-            rule_name='unresolved_object_behavior',
-            stix_id=referrer['id'],
+            stix_ids=[referrer['id']],
             path=referrer['path'],
             details={'reason': reason, 'unresolved_ref': ref},
         )
@@ -685,9 +680,7 @@ class STIXTemplateValidator:
                 errors.append(ProfileValidationError(
                     error_type='forbidden_type',
                     obj_type=obj_type,
-                    rule_name='allow_additional',
-                    stix_id=obj.get('id', None),
-                    details={'found': 1}
+                    stix_ids=[obj.get('id')]
                 ))
                 continue
 
@@ -700,11 +693,10 @@ class STIXTemplateValidator:
             type_max = self.object_limits.get(obj_type, {}).get('max_count', None)
             if type_max is not None and len(objs) > type_max:
                 errors.append(ProfileValidationError(
-                    error_type='forbidden_type',
+                    error_type='extra_matches',
                     obj_type=obj_type,
-                    rule_name='max_count',
-                    stix_id=None,
-                    details={'max_count': type_max, 'found': len(objs), 'objects': [o.get('id') for o in objs]}
+                    stix_ids=[o.get('id') for o in objs],
+                    details={'max_count': type_max, 'found': len(objs)}
                 ))
 
         for obj_type, limits in self.object_limits.items():
@@ -713,8 +705,6 @@ class STIXTemplateValidator:
                 errors.append(ProfileValidationError(
                     error_type='missing_type',
                     obj_type=obj_type,
-                    rule_name='min_count',
-                    stix_id=None,
                     details={'required': limits.get('min_count', 0), 'found': obj_count}
                 ))
 
@@ -782,16 +772,15 @@ class STIXTemplateValidator:
                     error_type='no_match',
                     obj_type=obj_type,
                     rule_name=rule_name,
-                    stix_id=None,
                     details={'required': min_count, 'found': len(matched), 'candidates': candidates}
                 ))
             elif max_count is not None and len(matched) > max_count:
                 errors.append(ProfileValidationError(
-                    error_type='forbidden_type',
+                    error_type='extra_matches',
                     obj_type=obj_type,
                     rule_name=rule_name,
-                    stix_id=None,
-                    details={'max_count': max_count, 'found': len(matched), 'matched': [o.get('id') for o in matched]}
+                    stix_ids=[o.get('id') for o in matched],
+                    details={'max_count': max_count, 'found': len(matched)}
                 ))
 
             remaining = [o for o, _ in unmatched]  # avoids hidden n^2 cost for removing elements from the middle of a list
@@ -808,8 +797,7 @@ class STIXTemplateValidator:
                 errors.append(ProfileValidationError(
                     error_type='unmatched_object',
                     obj_type=obj_type,
-                    rule_name='id_required',
-                    stix_id=obj.get('id'),
+                    stix_ids=[obj.get('id')],
                     details={'closest_rules': closest},
                 ))
 
@@ -980,15 +968,14 @@ class STIXTemplateValidator:
                     error_type='forbidden_relationship',
                     obj_type='relationship',
                     rule_name=rule_name,
-                    stix_id=rel_id,
+                    stix_ids=[rel_id],
                     details={'reason': reason},
                 ))
             elif not self.allow_additional_relationships:
                 errors.append(ProfileValidationError(
                     error_type='forbidden_relationship',
                     obj_type='relationship',
-                    rule_name='allow_additional_relationships',
-                    stix_id=rel_id,
+                    stix_ids=[rel_id],
                     details={'reason': 'unmatched'},
                 ))
 
@@ -1030,7 +1017,7 @@ class STIXTemplateValidator:
                         error_type='missing_relationship',
                         obj_type=_ref_type(stix_id),
                         rule_name=rule_name,
-                        stix_id=stix_id,
+                        stix_ids=[stix_id],
                         details={'side': side, 'coverage': coverage, 'missing': missing},
                     ))
         return errors
@@ -1050,7 +1037,7 @@ class STIXTemplateValidator:
                         error_type='forbidden_relationship',
                         obj_type=_ref_type(stix_id),
                         rule_name=rule_name,
-                        stix_id=stix_id,
+                        stix_ids=[stix_id],
                         details={'reason': f'{side}_max', 'max': limit, 'found': len(by_endpoint[stix_id]),
                                  'relationships': by_endpoint[stix_id]},
                     ))
@@ -1103,7 +1090,7 @@ class STIXTemplateValidator:
                     else:
                         errors.append(ProfileValidationError(
                             error_type='forbidden_embedded', obj_type=obj.get('type', ''), rule_name=rule_name,
-                            stix_id=obj.get('id', ''), path=property_path,
+                            stix_ids=[obj.get('id')], path=property_path,
                             details={'reason': 'embedded reference fields must be a string or list of strings'}))
                         continue
 
@@ -1113,7 +1100,7 @@ class STIXTemplateValidator:
                             error_type='forbidden_embedded',
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
-                            stix_id=obj.get('id', ''),
+                            stix_ids=[obj.get('id')],
                             path=property_path,
                             additional_values=extra,
                         ))
@@ -1125,7 +1112,7 @@ class STIXTemplateValidator:
                             error_type='missing_embedded',
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
-                            stix_id=obj.get('id', ''),
+                            stix_ids=[obj.get('id')],
                             path=all_paths,
                             details=dict(path_details),
                         ))
@@ -1140,9 +1127,9 @@ class STIXTemplateValidator:
                             error_type='missing_embedded',
                             obj_type=obj.get('type', ''),
                             rule_name=rule_name,
-                            stix_id=obj.get('id', ''),
+                            stix_ids=[obj.get('id')],
                             path=all_paths,
-                            missing_values=missing,
+                            missing_references=missing,
                             details=dict(path_details),
                         ))
 
@@ -1153,7 +1140,7 @@ class STIXTemplateValidator:
                     obj_type=", ".join(source_types),
                     path=all_paths,
                     rule_name=rule_name,
-                    missing_values=sorted(remaining_set),
+                    missing_references=sorted(remaining_set),
                     details=dict(path_details, sources=[o.get('id') for o in sources]),
                 ))
 

@@ -15,7 +15,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "report",
-          "stix_id": "report--77d70056-cc87-5ab1-b1ff-c6142f62c674",
+          "stix_ids": ["report--77d70056-cc87-5ab1-b1ff-c6142f62c674"],
           "path": "object_refs",
           "details": {
             "reason": "unresolved_ref",
@@ -34,7 +34,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "incident",
-          "stix_id": "incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc",
+          "stix_ids": ["incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc"],
           "path": "created_by_ref",
           "details": {
             "reason": "unresolved_ref",
@@ -53,7 +53,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "incident",
-          "stix_id": "incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb",
+          "stix_ids": ["incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb"],
           "path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
           "details": {
             "reason": "unresolved_ref",
@@ -72,7 +72,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "incident",
-          "stix_id": "incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5",
+          "stix_ids": ["incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5"],
           "path": "object_marking_refs",
           "details": {
             "reason": "unresolved_ref",
@@ -91,7 +91,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "sighting",
-          "stix_id": "sighting--28878da5-636f-5135-abb4-1dfc75f0f47f",
+          "stix_ids": ["sighting--28878da5-636f-5135-abb4-1dfc75f0f47f"],
           "path": "sighting_of_ref",
           "details": {
             "reason": "unresolved_ref",
@@ -152,7 +152,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "report",
-          "stix_id": "report--77d70056-cc87-5ab1-b1ff-c6142f62c674",
+          "stix_ids": ["report--77d70056-cc87-5ab1-b1ff-c6142f62c674"],
           "path": "object_refs",
           "details": {
             "reason": "unresolved_ref",
@@ -171,7 +171,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "incident",
-          "stix_id": "incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc",
+          "stix_ids": ["incident--7ee0931a-d567-5c73-b8ed-6f98988ac5dc"],
           "path": "created_by_ref",
           "details": {
             "reason": "unresolved_ref",
@@ -190,7 +190,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "incident",
-          "stix_id": "incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb",
+          "stix_ids": ["incident--2b1cac72-c8f3-58b6-bf58-2b87ccf956cb"],
           "path": "extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126.impact_refs",
           "details": {
             "reason": "unresolved_ref",
@@ -209,7 +209,7 @@
         {
           "error_type": "unresolved_reference",
           "obj_type": "incident",
-          "stix_id": "incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5",
+          "stix_ids": ["incident--e0ebf9cb-f856-5a48-a458-0bbca182d7b5"],
           "path": "object_marking_refs",
           "details": {
             "reason": "unresolved_ref",

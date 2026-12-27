@@ -70,7 +70,7 @@ def test_validate_by_profile_name(client):
     bad = client.post('/api/validate', json={'profile': 'no_report',
                                              'document': sample('incident_ransom_report.json')}).get_json()
     assert bad['status'] == 'fail'
-    assert bad['errors'][0]['error_type'] == 'forbidden_type'
+    assert bad['errors'][0]['error_type'] == 'extra_matches'
 
 
 def test_unknown_or_invalid_profile_is_refused(client):

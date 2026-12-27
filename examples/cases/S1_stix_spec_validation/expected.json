@@ -13,8 +13,8 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_id": "incident--b754abee-6de5-4b4e-8125-8dab1ca199fe",
-          "rule_name": "stix2-validator",
+          "stix_ids": ["incident--b754abee-6de5-4b4e-8125-8dab1ca199fe"],
+          "rule_name": "",
           "details": {
             "stage": "envelope"
           }
@@ -28,7 +28,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_id": "impact--5cbcf7ba-b278-4fb3-aa86-99a73743db82",
+          "stix_ids": ["impact--5cbcf7ba-b278-4fb3-aa86-99a73743db82"],
           "details": {
             "stage": "envelope"
           }
@@ -42,14 +42,14 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_id": "impact--55b1aa48-a642-440a-b9ed-9996189803e1",
+          "stix_ids": ["impact--55b1aa48-a642-440a-b9ed-9996189803e1"],
           "details": {
             "reason": "impact_category is 'availability' but the 'availability-ext' extension is missing"
           }
         },
         {
           "error_type": "invalid_stix",
-          "stix_id": "impact--55b1aa48-a642-440a-b9ed-9996189803e1",
+          "stix_ids": ["impact--55b1aa48-a642-440a-b9ed-9996189803e1"],
           "details": {
             "reason": "the 'integrity-ext' extension does not match impact_category 'availability'"
           }
@@ -63,7 +63,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_id": "impact--55b1aa48-a642-440a-b9ed-9996189803e1",
+          "stix_ids": ["impact--55b1aa48-a642-440a-b9ed-9996189803e1"],
           "details": {
             "reason": "impact_category is 'integrity' but the 'integrity-ext' extension is missing"
           }
@@ -98,7 +98,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_id": "incident--b754abee-6de5-4b4e-8125-8dab1ca199fe",
+          "stix_ids": ["incident--b754abee-6de5-4b4e-8125-8dab1ca199fe"],
           "details": {
             "stage": "envelope"
           }
@@ -113,7 +113,7 @@
       "errors": [
         {
           "error_type": "invalid_stix",
-          "stix_id": "identity--5e100000-0000-4000-8000-000000000001",
+          "stix_ids": ["identity--5e100000-0000-4000-8000-000000000001"],
           "details": {
             "stage": "resolution"
           }

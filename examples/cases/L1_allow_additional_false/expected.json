@@ -13,7 +13,7 @@
         {
           "error_type": "forbidden_type",
           "obj_type": "malware",
-          "stix_id": "malware--488bc3f9-f618-596d-9566-f23596f04aa7"
+          "stix_ids": ["malware--488bc3f9-f618-596d-9566-f23596f04aa7"]
         }
       ]
     }

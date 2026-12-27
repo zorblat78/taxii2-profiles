@@ -12,11 +12,11 @@
       "errors": [
         {
           "error_type": "missing_embedded",
-          "stix_id": "sighting--64a4164d-03fc-5fc3-8295-d2c008f6592b"
+          "stix_ids": ["sighting--64a4164d-03fc-5fc3-8295-d2c008f6592b"]
         },
         {
           "error_type": "missing_embedded",
-          "stix_id": "sighting--774662fb-42b9-53ba-9196-128e52de3f30"
+          "stix_ids": ["sighting--774662fb-42b9-53ba-9196-128e52de3f30"]
         }
       ],
       "exact_error_count": 2

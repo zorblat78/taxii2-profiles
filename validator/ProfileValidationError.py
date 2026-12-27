@@ -19,17 +19,21 @@ class ProfileValidationError:
     Instance attributes:
         error_type: str - one of the allowed error types.
         obj_type: str - the STIX object type the rule applies to.
-        rule_name: str - the profile rule name that failed.
-        stix_id: Optional[str] - the `id` of a STIX object this error applies to.
+        rule_name: str - the profile rule that failed, empty when no single rule is behind the error
+                   (a type limit or a profile-wide setting).
+        stix_ids: List[str] - ids of the STIX objects at fault: one for most errors, every counted object for
+                  'extra_matches', none when something is missing. Objects that are only involved, or could be
+                  part of a fix, are listed in details instead.
         path: Optional[str] - the field path within a STIX object that failed validation.
-        missing_values: List[str] - values that were required but not found.
+        missing_references: List[str] - STIX ids an embedded reference must hold but does not ('missing_embedded' only).
         additional_values: List[str] - values that were found but are not permitted.
         details: Dict[str, Any] - additional structured details (counts, etc.).
     """
 
     VALID_ERROR_TYPES = {
         'missing_type',            # a type did not reach its min_count
-        'forbidden_type',          # a type or id rule exceeded max_count, or a type is not allowed
+        'forbidden_type',          # a type is not allowed
+        'extra_matches',           # a type or an id_map rule exceeded its max_count
         'no_match',                # an id_map rule did not reach its min_count
         'unmatched_object',        # an object of an id_required type did not match any id_map rule
         'missing_relationship',    # a relationship rule's coverage requirement was not met
@@ -46,9 +50,9 @@ class ProfileValidationError:
         error_type: str,
         obj_type: str = "",
         rule_name: str = "",
-        stix_id: Optional[str] = None,
+        stix_ids: Optional[List[str]] = None,
         path: Optional[str] = None,
-        missing_values: Optional[List[str]] = None,
+        missing_references: Optional[List[str]] = None,
         additional_values: Optional[List[str]] = None,
         details: Optional[Dict[str, Any]] = None,
     ):
@@ -57,10 +61,10 @@ class ProfileValidationError:
         Args:
             error_type: The type of the validation error.
             obj_type: The STIX object type the rule targets (e.g. 'attack-pattern').
-            rule_name: The identifier/name of the profile rule that failed.
-            stix_id: Optional STIX object `id` that this error references.
+            rule_name: The name of the profile rule that failed; leave out when no rule is behind the error.
+            stix_ids: Ids of the STIX objects at fault. Empty ids (objects without one) are dropped.
             path: Optional path to the field that failed validation.
-            missing_values: List of values that are missing.
+            missing_references: List of STIX ids that are required but not referenced.
             additional_values: List of values that are not allowed.
             details: Optional mapping with extra context (counts, paths, etc.).
 
@@ -74,9 +78,9 @@ class ProfileValidationError:
         self.error_type = error_type
         self.obj_type = obj_type
         self.rule_name = rule_name
-        self.stix_id = stix_id
+        self.stix_ids = [i for i in (stix_ids or []) if i]
         self.path = path
-        self.missing_values = list(missing_values or [])
+        self.missing_references = list(missing_references or [])
         self.additional_values = list(additional_values or [])
         self.details = details or {}
 
@@ -89,6 +93,8 @@ class ProfileValidationError:
         structured fields or `to_dict()` over matching this text.
         """
 
+        stix_id = ', '.join(self.stix_ids)
+
         if self.error_type == 'missing_type':
             required = self.details.get('required')
             found = self.details.get('found')
@@ -97,39 +103,39 @@ class ProfileValidationError:
             return f"Missing required object type '{self.obj_type}'."
 
         if self.error_type == 'forbidden_type':
+            found = f"; found {stix_id}" if stix_id else ""
+            return f"Object type '{self.obj_type}' is forbidden by the profile{found}."
+
+        if self.error_type == 'extra_matches':
             max_count = self.details.get('max_count')
             found = self.details.get('found')
-            if max_count is not None and found is not None:
-                if self.rule_name and self.rule_name != 'max_count':
-                    return f"Rule '{self.rule_name}' for object type '{self.obj_type}' matched more instances than allowed by max_count ({found} > {max_count})."
+            if not self.rule_name:  # the type's own limit, not a rule's
                 return f"Object type '{self.obj_type}' has more instances than allowed by max_count ({found} > {max_count})."
-            if self.stix_id:
-                return f"STIX object '{self.stix_id}' has type '{self.obj_type}' which is forbidden by the profile."
-            return f"Object type '{self.obj_type}' is forbidden by the profile."
+            return f"Rule '{self.rule_name}' for object type '{self.obj_type}' matched more instances than allowed by max_count ({found} > {max_count})."
 
         if self.error_type == 'no_match':
             required = self.details.get('required')
             found = self.details.get('found')
-            if self.stix_id:
-                return f"STIX object '{self.stix_id}' did not match profile rule '{self.rule_name}'."
+            if stix_id:
+                return f"STIX object '{stix_id}' did not match profile rule '{self.rule_name}'."
             if required is not None and found is not None:
                 return f"Rule '{self.rule_name}' for object type '{self.obj_type}' did not match enough instances ({found} of {required})."
             return f"Rule '{self.rule_name}' for object type '{self.obj_type}' did not match any instances."
 
         if self.error_type == 'unmatched_object':
-            return f"STIX object '{self.stix_id}' ({self.obj_type}) did not match any id_map rule, but its type requires one (id_required)."
+            return f"STIX object '{stix_id}' ({self.obj_type}) did not match any id_map rule, but its type requires one (id_required)."
 
         if self.error_type == 'missing_relationship':
             missing = self.details.get('missing', [])
             side = self.details.get('side', '')
             suffix = f"; it has no matching relationship with: {', '.join(missing)}" if missing else ""
-            if self.stix_id:
-                return f"STIX object '{self.stix_id}' is missing a required relationship ({side} {self.details.get('coverage', '')} coverage) for rule '{self.rule_name}'{suffix}."
+            if stix_id:
+                return f"STIX object '{stix_id}' is missing a required relationship ({side} {self.details.get('coverage', '')} coverage) for rule '{self.rule_name}'{suffix}."
             return f"Missing required relationship for rule '{self.rule_name}'."
 
         if self.error_type == 'invalid_stix':
             where = "resolved object" if self.details.get('stage') == 'resolution' else "STIX object"
-            return f"{where} '{self.stix_id}' is not valid STIX 2.1: {self.details.get('reason')}"
+            return f"{where} '{stix_id}' is not valid STIX 2.1: {self.details.get('reason')}"
 
         if self.error_type == 'object_limit_exceeded':
             limit = self.details.get('max_objects')
@@ -142,39 +148,39 @@ class ProfileValidationError:
         if self.error_type == 'unresolved_reference':
             ref = self.details.get('unresolved_ref')
             if self.details.get('reason') == 'unresolved_type':
-                return f"STIX object '{self.stix_id}' references '{ref}' at '{self.path}', which is not in the envelope and whose type is not permitted by the profile's type rules."
-            return f"STIX object '{self.stix_id}' references '{ref}' at '{self.path}', which is not in the envelope and could not be resolved."
+                return f"STIX object '{stix_id}' references '{ref}' at '{self.path}', which is not in the envelope and whose type is not permitted by the profile's type rules."
+            return f"STIX object '{stix_id}' references '{ref}' at '{self.path}', which is not in the envelope and could not be resolved."
 
         if self.error_type == 'forbidden_relationship':
             reason = self.details.get('reason')
             if reason == 'source_max' or reason == 'target_max':
-                return f"STIX object '{self.stix_id}' has more relationships than allowed by {reason} for rule '{self.rule_name}' ({self.details.get('found')} > {self.details.get('max')})."
+                return f"STIX object '{stix_id}' has more relationships than allowed by {reason} for rule '{self.rule_name}' ({self.details.get('found')} > {self.details.get('max')})."
             if reason == 'source_additional' or reason == 'target_additional':
                 side = 'source' if reason == 'source_additional' else 'target'
-                return f"Relationship '{self.stix_id}' has a {side} that does not match rule '{self.rule_name}' and {reason} is false."
+                return f"Relationship '{stix_id}' has a {side} that does not match rule '{self.rule_name}' and {reason} is false."
             if reason == 'unmatched':
-                return f"Relationship '{self.stix_id}' does not match any relationship rule and allow_additional_relationships is false."
-            if self.stix_id:
-                return f"STIX object '{self.stix_id}' has a forbidden relationship for rule '{self.rule_name}'."
+                return f"Relationship '{stix_id}' does not match any relationship rule and allow_additional_relationships is false."
+            if stix_id:
+                return f"STIX object '{stix_id}' has a forbidden relationship for rule '{self.rule_name}'."
             return f"Forbidden relationship for rule '{self.rule_name}'."
 
         if self.error_type == 'missing_embedded':
-            subject = f"STIX object '{self.stix_id}' ({self.obj_type})" if self.stix_id else f"Objects of type '{self.obj_type}'"
+            subject = f"STIX object '{stix_id}' ({self.obj_type})" if stix_id else f"Objects of type '{self.obj_type}'"
             # a rule with several property_paths lists them all in details['paths']
             paths = self.details.get('paths') or []
             where = ("any of " + ", ".join(f"'{p}'" for p in paths)) if len(paths) > 1 else f"'{self.path}'"
-            if self.missing_values:
-                verb = 'does' if self.stix_id else 'do'
-                return f"{subject} {verb} not reference required value(s) at {where} for rule '{self.rule_name}': {', '.join(self.missing_values)}"
+            if self.missing_references:
+                verb = 'does' if stix_id else 'do'
+                return f"{subject} {verb} not reference required value(s) at {where} for rule '{self.rule_name}': {', '.join(self.missing_references)}"
             if len(paths) > 1:
                 return f"{subject} has none of the embedded fields {', '.join(repr(p) for p in paths)} for rule '{self.rule_name}'."
             return f"{subject} is missing embedded field '{self.path}' for rule '{self.rule_name}'."
 
         if self.error_type == 'forbidden_embedded':
             if self.additional_values:
-                return f"STIX object '{self.stix_id}' has forbidden embedded reference(s) at '{self.path}' for rule '{self.rule_name}'; The following values are not permitted: {', '.join(self.additional_values)}"
+                return f"STIX object '{stix_id}' has forbidden embedded reference(s) at '{self.path}' for rule '{self.rule_name}'; The following values are not permitted: {', '.join(self.additional_values)}"
             reason = self.details.get('reason', 'invalid value')
-            return f"STIX object '{self.stix_id}' has an invalid embedded field at '{self.path}' for rule '{self.rule_name}' ({reason})."
+            return f"STIX object '{stix_id}' has an invalid embedded field at '{self.path}' for rule '{self.rule_name}' ({reason})."
 
         return "Unknown profile validation error."
 
@@ -196,9 +202,9 @@ class ProfileValidationError:
                 self.error_type == value.error_type and
                 self.obj_type == value.obj_type and
                 self.rule_name == value.rule_name and
-                self.stix_id == value.stix_id and
+                self.stix_ids == value.stix_ids and
                 self.path == value.path and
-                self.missing_values == value.missing_values and
+                self.missing_references == value.missing_references and
                 self.additional_values == value.additional_values and
                 self.details == value.details
             )
@@ -225,9 +231,9 @@ class ProfileValidationError:
             'error_type': self.error_type,
             'obj_type': self.obj_type,
             'rule_name': self.rule_name,
-            'stix_id': self.stix_id,
+            'stix_ids': self.stix_ids,
             'path': self.path,
-            'missing_values': self.missing_values,
+            'missing_references': self.missing_references,
             'additional_values': self.additional_values,
             'details': self.details,
             'message': self.message,

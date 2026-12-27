@@ -86,6 +86,11 @@ class Context:
         return out
 
 
+def _object_id(e) -> Optional[str]:
+    """The object at fault, for error types about one object (None when the error names none)."""
+    return e.stix_ids[0] if e.stix_ids else None
+
+
 def _remove_fix(ctx: Context, stix_id: str, verb: str = "Remove") -> Dict[str, Any]:
     """A fix that deletes one object. fixes.py's remove_object also strips references to it
     from other objects and drops relationships that point at it; the GUI preview shows those."""
@@ -144,32 +149,29 @@ def _missing_type(ctx: Context, e) -> Dict[str, Any]:
 
 
 def _forbidden_type(ctx: Context, e) -> Dict[str, Any]:
-    """forbidden_type: an object type that is not allowed, or too many objects.
+    """forbidden_type: an object of a type the profile does not list. Offers to remove it."""
+    stix_id = _object_id(e)
+    allowed = ', '.join(sorted(ctx.v.object_limits)) or 'none'
+    g = _block(f"{ctx.label(stix_id)} is a {e.obj_type}, a type this profile does not allow.", objects=[stix_id])
+    g['lines'].append(f"The profile only accepts the types it lists (allow_additional is false): {allowed}.")
+    g['lines'].append("Removing it also removes relationships that point at it and its id from other objects' reference lists; the preview shows each change.")
+    g['fixes'].append(_remove_fix(ctx, stix_id))
+    return g
 
-    The validator uses rule_name to say which limit was broken:
-      'allow_additional' - one object (e.stix_id) of a type the profile does not list;
-      'max_count'        - more objects of the type than the type's max_count;
-      any other name     - more objects matched that id rule than the rule's max_count.
-    The fixes offer to remove objects; the user picks which.
+
+def _extra_matches(ctx: Context, e) -> Dict[str, Any]:
+    """extra_matches: more objects (e.stix_ids) than a max_count allows. e.rule_name is the id rule
+    they matched, or empty when the limit is the type's own. The fixes offer to remove objects;
+    the user picks which.
     """
-    if e.rule_name == 'allow_additional' and e.stix_id:
-        allowed = ', '.join(sorted(ctx.v.object_limits)) or 'none'
-        g = _block(f"{ctx.label(e.stix_id)} is a {e.obj_type}, a type this profile does not allow.",
-                   objects=[e.stix_id])
-        g['lines'].append(f"The profile only accepts the types it lists (allow_additional is false): {allowed}.")
-        g['lines'].append("Removing it also removes relationships that point at it and its id from other objects' reference lists; the preview shows each change.")
-        g['fixes'].append(_remove_fix(ctx, e.stix_id))
-        return g
-
     max_count, found = e.details.get('max_count'), e.details.get('found')
-    if e.rule_name == 'max_count':
-        ids = [i for i in e.details.get('objects', []) if i in ctx.by_id]
-        g = _block(f"The submission has {_plural(found, e.obj_type + ' object')}, but the profile allows at most {max_count}. "
-                   f"Remove {found - max_count}.", objects=ids)
-    else:
-        ids = [i for i in e.details.get('matched', []) if i in ctx.by_id]
+    ids = [i for i in e.stix_ids if i in ctx.by_id]
+    if e.rule_name:
         g = _block(f"{_plural(found, e.obj_type + ' object')} match rule “{e.rule_name}”, but it allows at most {max_count}. "
                    f"Remove {found - max_count}, or change some so they no longer match this rule.", objects=ids)
+    else:
+        g = _block(f"The submission has {_plural(found, e.obj_type + ' object')}, but the profile allows at most {max_count}. "
+                   f"Remove {found - max_count}.", objects=ids)
     g['lines'].append("Choose which to remove:")
     g['fixes'].extend(_remove_fix(ctx, sid) for sid in ids)
     return g
@@ -196,7 +198,7 @@ def _rule_candidates(ctx: Context, e, rule: Dict[str, Any]) -> List[Dict[str, An
     """
     options = []
     rule_name = rule.get('name')
-    unmatched_ids = {u.stix_id for u in ctx.related(e, 'unmatched_object')}
+    unmatched_ids = {_object_id(u) for u in ctx.related(e, 'unmatched_object')}
     for cand in e.details.get('candidates', []):
         sid = cand.get('id')
         obj = ctx.by_id.get(sid)
@@ -260,9 +262,10 @@ def _unmatched_object(ctx: Context, e) -> Dict[str, Any]:
     no_match error) come first, because matching one of them fixes two errors. Removing the
     object is always offered as well.
     """
-    obj = ctx.by_id.get(e.stix_id, {})
-    g = _block(f"{ctx.label(e.stix_id)} matches none of the profile's rules for {e.obj_type}, "
-               f"and every {e.obj_type} must match one (id_required).", objects=[e.stix_id])
+    stix_id = _object_id(e)
+    obj = ctx.by_id.get(stix_id, {})
+    g = _block(f"{ctx.label(stix_id)} matches none of the profile's rules for {e.obj_type}, "
+               f"and every {e.obj_type} must match one (id_required).", objects=[stix_id])
     short_rules = {n.rule_name for n in ctx.related(e, 'no_match')}
     options = []
     # closest_rules is already ordered by how few checks fail
@@ -277,7 +280,7 @@ def _unmatched_object(ctx: Context, e) -> Dict[str, Any]:
         if short:
             lines.insert(0, "This rule is short of objects (reported as “no match”), so matching it fixes both errors.")
         fixes = [f for p in problems for f in p['fixes']]
-        combined = explain.combined_fix(e.stix_id, name, problems)
+        combined = explain.combined_fix(stix_id, name, problems)
         if combined:
             fixes.insert(0, combined)
         options.append({'title': f"Change it to match “{name}”", 'lines': lines, 'fixes': fixes,
@@ -287,7 +290,7 @@ def _unmatched_object(ctx: Context, e) -> Dict[str, Any]:
         o.pop('_rank')
     g['options'] = options[:MAX_OPTIONS]
     g['lines'].append("Change it so it matches a rule, or remove it.")
-    g['fixes'].append(_remove_fix(ctx, e.stix_id))
+    g['fixes'].append(_remove_fix(ctx, stix_id))
     return g
 
 
@@ -304,6 +307,7 @@ def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
                                                    allowed shapes.
     Removing the relationship is offered in the last two cases.
     """
+    stix_id = _object_id(e)
     reason = e.details.get('reason')
     rule = ctx.rules.relationship_rules.get(e.rule_name) or {}
 
@@ -311,15 +315,15 @@ def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
         rels = [r for r in e.details.get('relationships', []) if r in ctx.by_id]
         found, limit = e.details.get('found'), e.details.get('max')
         role = 'source' if reason == 'source_max' else 'target'
-        g = _block(f"{ctx.label(e.stix_id)} is the {role} of {found} “{e.rule_name}” relationships, "
+        g = _block(f"{ctx.label(stix_id)} is the {role} of {found} “{e.rule_name}” relationships, "
                    f"but at most {limit} {'is' if limit == 1 else 'are'} allowed. Remove {found - limit}.",
-                   objects=[e.stix_id] + rels)
+                   objects=[stix_id] + rels)
         g['lines'].append("Choose which relationship to remove:")
         g['fixes'].extend(_remove_fix(ctx, r) for r in rels)
         return g
 
-    rel = ctx.by_id.get(e.stix_id, {})
-    g = _block(f"The {ctx.label(e.stix_id)} is not allowed.", objects=[e.stix_id])
+    rel = ctx.by_id.get(stix_id, {})
+    g = _block(f"The {ctx.label(stix_id)} is not allowed.", objects=[stix_id])
     if reason in ('source_additional', 'target_additional'):
         side = 'target' if reason == 'target_additional' else 'source'
         other_ids = rule.get('target_ids' if side == 'target' else 'source_ids')
@@ -329,7 +333,7 @@ def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
         if allowed:
             g['lines'].append(f"Point it at an allowed {side}, or remove it:")
             g['fixes'].extend({'label': f"Change its {side} to {ctx.label(a)}",
-                               'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': side + '_ref', 'value': a}]}
+                               'operations': [{'op': 'set_property', 'id': stix_id, 'path': side + '_ref', 'value': a}]}
                               for a in allowed[:MAX_OPTIONS])
     elif reason == 'unmatched':
         g['lines'].append("It matches no relationship rule, and the profile does not allow other relationships (allow_additional_relationships is false).")
@@ -337,12 +341,12 @@ def _forbidden_relationship(ctx: Context, e) -> Dict[str, Any]:
             src = ', '.join(sorted(introspect.types_for_rule_ids(ctx.v, r.get('source_ids')))) or 'anything'
             tgt = ', '.join(sorted(introspect.types_for_rule_ids(ctx.v, r.get('target_ids')))) or 'anything'
             g['lines'].append(f"Allowed: “{r.get('name')}”, {src} --{r.get('relationship_type') or 'any type'}--> {tgt}.")
-    g['fixes'].append(_remove_fix(ctx, e.stix_id, "Remove the"))
+    g['fixes'].append(_remove_fix(ctx, stix_id, "Remove the"))
     return g
 
 
 def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
-    """missing_relationship: an object (e.stix_id) lacks relationships a relationship rule requires.
+    """missing_relationship: an object (e.stix_ids) lacks relationships a relationship rule requires.
 
     details.side says whether the object should be the source or the target. With full coverage
     the validator lists the exact partners it must be related to (details.missing); otherwise
@@ -352,6 +356,7 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
     relationship that already matches but was claimed by an earlier rule is reported as a
     conflict in the profile itself.
     """
+    stix_id = _object_id(e)
     rule = ctx.rules.relationship_rules.get(e.rule_name) or {}
     side, coverage = e.details.get('side'), e.details.get('coverage')
     missing = e.details.get('missing') or []
@@ -373,14 +378,14 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
     def make(partner: str) -> Dict[str, Any]:
         """An add_object operation for a relationship between the object and partner, with
         the object on the side the rule wants."""
-        src, tgt = (e.stix_id, partner) if side == 'source' else (partner, e.stix_id)
+        src, tgt = (stix_id, partner) if side == 'source' else (partner, stix_id)
         return {'op': 'add_object', 'object': _new_relationship(src, shown_type, tgt, extra)}
 
     if coverage == 'full' and missing:
-        head = (f"{ctx.label(e.stix_id)} is missing {_plural(len(missing), 'relationship')} required by rule "
+        head = (f"{ctx.label(stix_id)} is missing {_plural(len(missing), 'relationship')} required by rule "
                 f"“{e.rule_name}” (every {side} must be related to every "
                 f"{'target' if side == 'source' else 'source'}).")
-        g = _block(head, objects=[e.stix_id] + missing)
+        g = _block(head, objects=[stix_id] + missing)
         for m in missing:
             g['lines'].append(f"Missing: {ctx.label(m)}.")
         partners = missing
@@ -388,18 +393,18 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
             g['fixes'].append({'label': f"Add all {len(missing)} “{shown_type}” relationships",
                                'operations': [make(m) for m in missing]})
     else:
-        g = _block(f"{ctx.label(e.stix_id)} needs at least one “{shown_type}” relationship as the {side} "
-                   f"for rule “{e.rule_name}”, and has none.", objects=[e.stix_id])
+        g = _block(f"{ctx.label(stix_id)} needs at least one “{shown_type}” relationship as the {side} "
+                   f"for rule “{e.rule_name}”, and has none.", objects=[stix_id])
         # possible partners: objects that matched the rule's other side, or, if that side is
         # unrestricted, every non-relationship object in the submission (but not the object itself)
         partners = [p for p in (ctx.ids_for_rule_ids(other_rule_ids) or
                                 [o['id'] for o in ctx.objects if o.get('type') != 'relationship' and o.get('id')])
-                    if p != e.stix_id]
+                    if p != stix_id]
         if partners:
             related_line = "It could be related to:"
 
     for p in partners[:MAX_OPTIONS]:
-        src, tgt = (e.stix_id, p) if side == 'source' else (p, e.stix_id)
+        src, tgt = (stix_id, p) if side == 'source' else (p, stix_id)
         g['fixes'].append({'label': f"Add relationship {ctx.label(src)} --{shown_type}--> {ctx.label(tgt)}",
                            'operations': [make(p)]})
     if not rel_type:
@@ -412,7 +417,7 @@ def _missing_relationship(ctx: Context, e) -> Dict[str, Any]:
     # an existing relationship that nearly matches is usually the real problem
     ref_key = 'source_ref' if side == 'source' else 'target_ref'
     for rel in ctx.objects:
-        if rel.get('type') != 'relationship' or rel.get(ref_key) != e.stix_id:
+        if rel.get('type') != 'relationship' or rel.get(ref_key) != stix_id:
             continue
         if rel.get('id') in ctx.matches.relationships_by_rule.get(e.rule_name, []):
             continue
@@ -461,20 +466,21 @@ def _unresolved_reference(ctx: Context, e) -> Dict[str, Any]:
     sighting_of_ref, the referring object cannot exist without it, so the fix removes that
     whole object instead.
     """
+    stix_id = _object_id(e)
     ref = e.details.get('unresolved_ref')
-    g = _block(f"{ctx.label(e.stix_id)} references {ref} (in {e.path}), which is not in the submission.",
-               objects=[e.stix_id])
+    g = _block(f"{ctx.label(stix_id)} references {ref} (in {e.path}), which is not in the submission.",
+               objects=[stix_id])
     if e.details.get('reason') == 'unresolved_type':
         g['lines'].append(f"Its type, {ref_type(ref)}, is not allowed by the profile's type rules either, so it cannot be left out.")
     g['lines'].append(f"Include the {ref_type(ref)} object {ref} in this submission. If it should not be part of it, remove the reference instead.")
     leaf = (e.path or '').split('.')[-1]
-    holder = ctx.by_id.get(e.stix_id, {})
+    holder = ctx.by_id.get(stix_id, {})
     if leaf in ('source_ref', 'target_ref', 'sighting_of_ref'):
-        g['fixes'].append(_remove_fix(ctx, e.stix_id, "Remove the referring object,"))
+        g['fixes'].append(_remove_fix(ctx, stix_id, "Remove the referring object,"))
     # only offer remove_ref when the path really holds this ref (or a list that may contain it)
     elif e.path and (get_path(holder, e.path) == ref or isinstance(get_path(holder, e.path), list)):
         g['fixes'].append({'label': f"Remove the reference to {ref} from {e.path}",
-                           'operations': [{'op': 'remove_ref', 'id': e.stix_id, 'path': e.path, 'value': ref}]})
+                           'operations': [{'op': 'remove_ref', 'id': stix_id, 'path': e.path, 'value': ref}]})
     return g
 
 
@@ -516,24 +522,25 @@ def _invalid_stix(ctx: Context, e) -> Dict[str, Any]:
     per allowed value. For an object looked up from the store (stage 'resolution') it can only
     advise including a corrected copy.
     """
+    stix_id = _object_id(e)
     reason = e.details.get('reason', '')
     stage = e.details.get('stage')
     if stage == 'resolution':
-        g = _block(f"The referenced object {e.stix_id}, looked up from outside the submission, is not valid STIX 2.1: {reason}")
+        g = _block(f"The referenced object {stix_id}, looked up from outside the submission, is not valid STIX 2.1: {reason}")
         g['lines'].append("Include a corrected copy of it in the submission.")
         return g
-    g = _block(f"{ctx.label(e.stix_id)} is not valid STIX 2.1: {reason}", objects=[e.stix_id])
+    g = _block(f"{ctx.label(stix_id)} is not valid STIX 2.1: {reason}", objects=[stix_id])
     g['lines'].append("STIX problems stop validation before the profile is checked, so fix these first. "
                       "Remove the object, or edit it here and re-check.")
     m = _ENUM_REASON.match(reason)
-    if m and e.stix_id in ctx.by_id:
+    if m and stix_id in ctx.by_id:
         options = re.findall(r"'([^']*)'", m.group('opts'))
         for opt in options[:MAX_OPTIONS]:
             g['fixes'].append({'label': f"Set {m.group('path')} to “{opt}”",
-                               'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': m.group('path'), 'value': opt}]})
-    if e.stix_id in ctx.by_id:
-        g['editable'] = e.stix_id
-        g['fixes'].append(_remove_fix(ctx, e.stix_id))
+                               'operations': [{'op': 'set_property', 'id': stix_id, 'path': m.group('path'), 'value': opt}]})
+    if stix_id in ctx.by_id:
+        g['editable'] = stix_id
+        g['fixes'].append(_remove_fix(ctx, stix_id))
     return g
 
 
@@ -561,72 +568,73 @@ def _missing_embedded(ctx: Context, e) -> Dict[str, Any]:
     such as created_by_ref) is not met. A rule may name several property_paths; references at
     any of them count, so fixes are offered per path. There are four cases, handled in order:
 
-      1. An object (e.stix_id) is missing some required references (e.missing_values) and every
+      1. An object (e.stix_ids) is missing some required references (e.missing_references) and every
          path holds a single reference (ends in _ref): it would have to point at several, which
          is impossible; suggests removing extra targets or changing the profile.
       2. An object is missing some required references; offers to add them to each list path.
       3. An object has no value at any of the paths; offers to set one to the allowed targets.
-      4. No e.stix_id ('covered' coverage): some targets are referenced by no source object;
+      4. No e.stix_ids ('covered' coverage): some targets are referenced by no source object;
          offers to add them to a source's list path, point a source's empty single path at
          them, or remove the unreferenced targets.
     """
+    stix_id = _object_id(e)
     rule = ctx.rules.embedded_rules.get(e.rule_name) or {}
     paths = _rule_paths(rule, e)
     list_paths = [p for p in paths if not is_single_ref_path(p)]
     single_paths = [p for p in paths if is_single_ref_path(p)]
     where = paths[0] if len(paths) == 1 else ' or '.join(paths)
 
-    if e.stix_id and e.missing_values and not list_paths:
-        g = _block(f"Rule \u201c{e.rule_name}\u201d requires {ctx.label(e.stix_id)} to point at every target in {where}, "
+    if stix_id and e.missing_references and not list_paths:
+        g = _block(f"Rule \u201c{e.rule_name}\u201d requires {ctx.label(stix_id)} to point at every target in {where}, "
                    f"but {where} holds a single reference, so it can only point at "
                    f"{'one' if len(paths) == 1 else _plural(len(paths), 'object')}.",
-                   objects=[e.stix_id] + e.missing_values)
-        for m in e.missing_values:
+                   objects=[stix_id] + e.missing_references)
+        for m in e.missing_references:
             g['lines'].append(f"Not pointed at: {ctx.label(m)}.")
         g['lines'].append("With more targets than references this rule cannot be met. Keep fewer targets in the submission "
                           "(remove the others), or ask the profile owner whether the rule should use covered coverage.")
-        g['fixes'].extend(_remove_fix(ctx, m) for m in e.missing_values[:MAX_OPTIONS] if m in ctx.by_id)
+        g['fixes'].extend(_remove_fix(ctx, m) for m in e.missing_references[:MAX_OPTIONS] if m in ctx.by_id)
         return g
 
-    if e.stix_id and e.missing_values:
-        g = _block(f"{ctx.label(e.stix_id)} must reference {_plural(len(e.missing_values), 'more object')} in {where}.",
-                   objects=[e.stix_id] + e.missing_values)
-        for m in e.missing_values:
+    if stix_id and e.missing_references:
+        g = _block(f"{ctx.label(stix_id)} must reference {_plural(len(e.missing_references), 'more object')} in {where}.",
+                   objects=[stix_id] + e.missing_references)
+        for m in e.missing_references:
             g['lines'].append(f"Missing: {ctx.label(m)}.")
         for path in list_paths:
-            label = f"Add the {_plural(len(e.missing_values), 'missing reference')}"
+            label = f"Add the {_plural(len(e.missing_references), 'missing reference')}"
             g['fixes'].append({'label': label + (f" to {path}" if len(list_paths) > 1 else ''),
-                               'operations': [{'op': 'add_ref', 'id': e.stix_id, 'path': path, 'value': m}
-                                              for m in e.missing_values]})
+                               'operations': [{'op': 'add_ref', 'id': stix_id, 'path': path, 'value': m}
+                                              for m in e.missing_references]})
         return g
 
     targets = _embedded_targets(ctx, rule)
-    if e.stix_id:
-        g = _block(f"{ctx.label(e.stix_id)} has no {where}, which rule “{e.rule_name}” requires.", objects=[e.stix_id])
+    if stix_id:
+        g = _block(f"{ctx.label(stix_id)} has no {where}, which rule “{e.rule_name}” requires.", objects=[stix_id])
         if not targets:
             types = ', '.join(sorted(introspect.types_for_rule_ids(ctx.v, rule.get('target_ids')))) or 'target'
             g['lines'].append(f"The submission has no object it could point at ({types}). Add one and reference it here, or remove this object.")
-            g['fixes'].append(_remove_fix(ctx, e.stix_id))
+            g['fixes'].append(_remove_fix(ctx, stix_id))
             return g
         for path in paths:
             if not is_single_ref_path(path):
                 g['lines'].append(f"{path} should list these objects:")
                 if rule.get('coverage') == 'full' or len(targets) > 1:
                     g['fixes'].append({'label': f"Set {path} to all {len(targets)} target(s)",
-                                       'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': targets}]})
+                                       'operations': [{'op': 'set_property', 'id': stix_id, 'path': path, 'value': targets}]})
                 if rule.get('coverage') != 'full':
                     g['fixes'].extend({'label': f"Set {path} to [{ctx.label(t)}]",
-                                       'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': [t]}]}
+                                       'operations': [{'op': 'set_property', 'id': stix_id, 'path': path, 'value': [t]}]}
                                       for t in targets[:MAX_OPTIONS])
             else:
                 g['lines'].append(f"{path} should point at one of these objects:")
                 g['fixes'].extend({'label': f"Point {path} at {ctx.label(t)}",
-                                   'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': path, 'value': t}]}
+                                   'operations': [{'op': 'set_property', 'id': stix_id, 'path': path, 'value': t}]}
                                   for t in targets[:MAX_OPTIONS])
         return g
 
     # covered: some targets are referenced by no source object
-    missing = e.missing_values
+    missing = e.missing_references
     sources = [s for s in e.details.get('sources', []) if s in ctx.by_id]
     g = _block(f"{_plural(len(missing), 'object')} must be referenced from {where} of {article(e.obj_type)}, but nothing references "
                f"{'it' if len(missing) == 1 else 'them'}.", objects=missing + sources)
@@ -664,37 +672,38 @@ def _forbidden_embedded(ctx: Context, e) -> Dict[str, Any]:
     remove the disallowed entries. Otherwise the value at e.path has the wrong shape (e.g. a
     list where one reference is expected) and it offers to replace it with the allowed targets.
     """
+    stix_id = _object_id(e)
     rule = ctx.rules.embedded_rules.get(e.rule_name) or {}
     targets = _embedded_targets(ctx, rule)
     single = is_single_ref_path(e.path)
     if e.additional_values:
-        g = _block(f"{ctx.label(e.stix_id)} references {_plural(len(e.additional_values), 'object')} in {e.path} "
-                   f"that rule “{e.rule_name}” does not allow.", objects=[e.stix_id] + e.additional_values)
+        g = _block(f"{ctx.label(stix_id)} references {_plural(len(e.additional_values), 'object')} in {e.path} "
+                   f"that rule “{e.rule_name}” does not allow.", objects=[stix_id] + e.additional_values)
         for a in e.additional_values:
             g['lines'].append(f"Not allowed: {ctx.label(a)}.")
         if single:
             if targets:
                 g['lines'].append("Point it at an allowed object instead:")
                 g['fixes'].extend({'label': f"Point {e.path} at {ctx.label(t)}",
-                                   'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': e.path, 'value': t}]}
+                                   'operations': [{'op': 'set_property', 'id': stix_id, 'path': e.path, 'value': t}]}
                                   for t in targets[:MAX_OPTIONS])
-            g['fixes'].append(_remove_fix(ctx, e.stix_id))
+            g['fixes'].append(_remove_fix(ctx, stix_id))
         else:
             if targets:
                 g['lines'].append("Allowed targets: " + ", ".join(ctx.label(t) for t in targets[:MAX_OPTIONS]) + ".")
             g['fixes'].append({'label': f"Remove the {_plural(len(e.additional_values), 'disallowed reference')} from {e.path}",
-                               'operations': [{'op': 'remove_ref', 'id': e.stix_id, 'path': e.path, 'value': a}
+                               'operations': [{'op': 'remove_ref', 'id': stix_id, 'path': e.path, 'value': a}
                                               for a in e.additional_values]})
         return g
     reason = e.details.get('reason', 'invalid value')
-    g = _block(f"{e.path} on {ctx.label(e.stix_id)} has the wrong shape: {reason}.", objects=[e.stix_id])
+    g = _block(f"{e.path} on {ctx.label(stix_id)} has the wrong shape: {reason}.", objects=[stix_id])
     if single and targets:
         g['fixes'].extend({'label': f"Set {e.path} to {ctx.label(t)}",
-                           'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': e.path, 'value': t}]}
+                           'operations': [{'op': 'set_property', 'id': stix_id, 'path': e.path, 'value': t}]}
                           for t in targets[:MAX_OPTIONS])
     elif targets:
         g['fixes'].append({'label': f"Set {e.path} to the {len(targets)} allowed target(s)",
-                           'operations': [{'op': 'set_property', 'id': e.stix_id, 'path': e.path, 'value': targets}]})
+                           'operations': [{'op': 'set_property', 'id': stix_id, 'path': e.path, 'value': targets}]})
     return g
 
 
@@ -708,6 +717,7 @@ def _block(headline: str, objects: Optional[List[str]] = None) -> Dict[str, Any]
 BUILDERS = {
     'missing_type': _missing_type,
     'forbidden_type': _forbidden_type,
+    'extra_matches': _extra_matches,
     'no_match': _no_match,
     'unmatched_object': _unmatched_object,
     'forbidden_relationship': _forbidden_relationship,

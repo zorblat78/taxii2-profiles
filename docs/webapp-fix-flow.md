@@ -1,7 +1,10 @@
 # How the web app picks fixes
 
 These diagrams follow `webapp/service.py`, `webapp/guidance.py`, `webapp/explain.py`,
-`webapp/fixes.py` and `webapp/static/app.js` as they are now.
+`webapp/fixes.py` and `webapp/static/app.js` as they are now. They were last checked against the
+validator after the `_load_objects_by_id` rework (no_match candidates are only objects no earlier
+rule claimed) and after embedded references became multi-path with the shape inferred from the value.
+`docs/suggestion-flow.md` shows how the pieces hand data to each other end to end.
 
 The web app never changes a submission on its own while validating. For each validator error it
 works out a set of ready-made fixes (lists of operations from `fixes.py`), ranks and caps them, and
@@ -47,6 +50,7 @@ flowchart TD
 flowchart LR
     E{"error_type"} --> MT["missing_type"]
     E --> FT["forbidden_type"]
+    E --> EM["extra_matches"]
     E --> NM["no_match"]
     E --> UO["unmatched_object"]
     E --> FR["forbidden_relationship"]
@@ -58,9 +62,8 @@ flowchart LR
     E --> FE["forbidden_embedded"]
 
     MT --> MT1["No fixes. Lists each id_map rule<br/>with what it needs and how many it has"]
-    FT --> FT1{"rule_name"}
-    FT1 -- allow_additional --> FT2["Remove the object"]
-    FT1 -- "max_count or an id_map rule" --> FT3["One Remove fix per<br/>counted object"]
+    FT --> FT1["Remove the object"]
+    EM --> EM1["One Remove fix per<br/>counted object"]
     NM --> NM1["Options per candidate object,<br/>see diagram 3"]
     UO --> UO1["Options per rule, closest first,<br/>see diagram 3, plus Remove the object"]
     FR --> FR1{"reason"}
@@ -86,8 +89,8 @@ Lists of fixes and options are capped at 8 (`MAX_OPTIONS`); property value candi
 
 ```mermaid
 flowchart TD
-    A{"Error"} -- no_match --> B["Candidates = every other object of the type,<br/>with the rule's checks each one fails<br/>and which earlier rule claimed it"]
-    A -- unmatched_object --> C["closest_rules = every rule of the type,<br/>sorted by fewest failing checks"]
+    A{"Error"} -- no_match --> B["details.candidates from the validator:<br/>objects no earlier rule claimed, with the checks<br/>each fails and matched_rule = the later rule<br/>that claimed it, or None"]
+    A -- unmatched_object --> C["details.closest_rules from the validator:<br/>every rule of the type, sorted by fewest failing checks"]
 
     B --> D["For each candidate or rule:<br/>explain_failures"]
     C --> D
@@ -100,14 +103,16 @@ flowchart TD
     CF1 --> OPT
 
     OPT --> RK{"Rank"}
-    RK -- no_match --> RK1["1. objects that match no rule now<br/>2. objects not claimed by another rule<br/>3. objects an earlier rule already claimed,<br/>with a warning that moving it may leave<br/>that rule short; then fewest problems"]
+    RK -- no_match --> RK1["1. objects also reported as unmatched_object,<br/>so one change fixes both errors<br/>2. other objects no rule claimed<br/>3. objects a later rule claimed, with a warning<br/>that moving one may leave that rule short;<br/>then fewest problems"]
     RK -- unmatched_object --> RK2["1. rules that are short of objects<br/>so one change fixes both errors<br/>2. the rest, closest first"]
     RK1 --> CAP["Keep the first 8 options"]
     RK2 --> CAP
-    CAP --> N{"no_match and every candidate<br/>is claimed by an earlier rule?"}
-    N -- yes --> N1["Add a line: adding a new object<br/>is the simplest fix"]
-    N -- no --> DONE(["Options shown"])
+    CAP --> N{"no_match: which candidates are left?"}
+    N -- "every shown candidate is<br/>claimed by a later rule" --> N1["Add a line: adding a new object<br/>is the simplest fix"]
+    N -- "none at all" --> N2["Add a line: no object is free to change,<br/>add a new one that meets the rule"]
+    N -- "some unclaimed" --> DONE(["Options shown"])
     N1 --> DONE
+    N2 --> DONE
 ```
 
 ## 4. Missing relationships
@@ -131,27 +136,35 @@ flowchart TD
 
 ## 5. Embedded references
 
+A rule can name several `property_paths`; references at any of them count. The validator infers a
+value's shape from the value itself (a string or a list of strings), but `guidance.py` decides which
+fixes to offer from the path's name (`documents.is_single_ref_path`: a name ending in `_ref` holds
+one reference, anything else a list). The two agree for properties that follow the STIX naming
+convention.
+
 ```mermaid
 flowchart TD
-    A{"Error"} -- missing_embedded --> B{"Which case?"}
+    A{"Error"} -- missing_embedded --> P["paths = the rule's property_paths<br/>(or details.paths / e.path if the rule is unknown).<br/>Split into list paths and single (_ref) paths by name"]
+    P --> B{"Which case?"}
     A -- forbidden_embedded --> F{"Disallowed values<br/>or wrong shape?"}
 
-    B -- "single rule, full coverage,<br/>more than one target" --> B1["Cannot be met: Remove fixes for<br/>the extra targets, and a note to ask<br/>the profile owner"]
-    B -- "object misses some targets" --> B2["'Add the missing references' fix"]
-    B -- "property is absent" --> B3{"Any targets in the submission?"}
+    B -- "object misses some targets<br/>and every path is a single _ref" --> B1["Cannot be met: Remove fixes for<br/>the targets not pointed at, and a note to<br/>remove targets or ask the profile owner"]
+    B -- "object misses some targets" --> B2["'Add the missing references' fix<br/>per list path"]
+    B -- "no value at any path" --> B3{"Any targets in the submission?"}
     B3 -- no --> B4["Remove the object"]
-    B3 -- "yes, *_refs path" --> B5["'Set path to all targets' if full coverage<br/>or several targets; unless full, also<br/>'Set path to [one target]' per target"]
-    B3 -- "yes, *_ref path" --> B6["'Point path at target' per target"]
-    B -- "covered: targets nobody references" --> B7{"path ends in _ref or _refs?"}
-    B7 -- "_refs, with sources" --> B8["'Add to path of source' per source"]
-    B7 -- _ref --> B9["'Point path of source at target'<br/>for sources whose path is empty"]
+    B3 -- yes --> B3a["For each path"]
+    B3a -- "list path" --> B5["'Set path to all targets' if full coverage<br/>or several targets; unless full, also<br/>'Set path to [one target]' per target"]
+    B3a -- "single _ref path" --> B6["'Point path at target' per target"]
+    B -- "covered: targets nobody references" --> B7["For the rule's source objects"]
+    B7 -- "list paths, with sources" --> B8["'Add to path of source'<br/>per source and list path"]
+    B7 -- "single paths, when no list path<br/>or a source's path is still empty" --> B9["'Point path of source at target'<br/>for each source whose path is empty"]
     B8 --> B10["Plus Remove fix per unreferenced target"]
     B9 --> B10
 
-    F -- "disallowed values, *_ref path" --> F1["'Point path at target' per allowed<br/>target, plus Remove the object"]
-    F -- "disallowed values, *_refs path" --> F2["'Remove the disallowed references'"]
-    F -- "wrong shape, *_ref path" --> F3["'Set path to target' per target"]
-    F -- "wrong shape, *_refs path" --> F4["'Set path to the allowed targets'"]
+    F -- "disallowed values, single _ref path" --> F1["'Point path at target' per allowed<br/>target, plus Remove the object"]
+    F -- "disallowed values, list path" --> F2["'Remove the disallowed references'"]
+    F -- "wrong shape, single _ref path" --> F3["'Set path to target' per target"]
+    F -- "wrong shape, list path" --> F4["'Set path to the allowed targets'"]
 ```
 
 ## 6. Choosing property values (explain_property)

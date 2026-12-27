@@ -11,7 +11,7 @@
       "result": "reject",
       "errors": [
         {
-          "error_type": "forbidden_type",
+          "error_type": "extra_matches",
           "rule_name": "availability",
           "details": {
             "max_count": 1,

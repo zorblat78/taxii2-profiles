@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "missing_embedded",
-          "stix_id": "incident--c7280c0f-56b8-53a2-acdf-98ed7b161a51"
+          "stix_ids": ["incident--c7280c0f-56b8-53a2-acdf-98ed7b161a51"]
         }
       ]
     }

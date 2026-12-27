@@ -1,9 +1,12 @@
 """Every example case run through the service: verdicts match the validator's expected results,
 every error gets guidance, and every suggested fix can be previewed."""
 
+import re
+
 import pytest
 
-from webapp import service
+from validator.ProfileValidationError import ProfileValidationError
+from webapp import guidance, service
 from .casedata import case_runs, load_json
 
 REJECTS = case_runs('reject')
@@ -92,6 +95,24 @@ def test_suggested_fix_makes_submission_pass(case, document, label):
     fix = next(f for _, f in _all_fixes(result) if f['label'].startswith(label))
     preview = service.preview(prof, doc, fix['operations'], options)
     assert preview['result']['status'] == 'pass', preview['result'].get('errors')
+
+
+def test_every_error_type_has_guidance_and_a_heading():
+    """A new validator error type needs a guidance builder and a heading on the website."""
+    types = ProfileValidationError.VALID_ERROR_TYPES
+    assert set(guidance.BUILDERS) == types
+    titles = (service.REPO_ROOT / 'webapp/static/app.js').read_text(encoding='utf-8').split('const ERROR_TITLES = {')[1].split('};')[0]
+    assert set(re.findall(r'^  (\w+):', titles, re.M)) == types
+
+
+def test_a_rule_called_max_count_is_not_taken_for_the_type_limit():
+    _, profile, doc_path, options, _ = next(r for r in REJECTS if r[0] == 'R3_rule_max_count')
+    prof = load_json(profile)
+    rule = next(r for r in prof['object_limits']['impact']['id_map'] if r['name'] == 'availability')
+    rule['name'] = 'max_count'
+    err = _first(service.validate(prof, load_json(doc_path), options), 'extra_matches')
+    assert 'match rule “max_count”' in err['guidance']['headline']
+    assert len(err['guidance']['fixes']) == 2
 
 
 def _first(result, error_type):

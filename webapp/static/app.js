@@ -8,7 +8,8 @@ const $ = (id) => document.getElementById(id);
 // Headings shown on error cards, one per validator error_type (unknown types show the raw name).
 const ERROR_TITLES = {
   missing_type: 'Missing objects',
-  forbidden_type: 'Objects not allowed',
+  forbidden_type: 'Object type not allowed',
+  extra_matches: 'Too many objects',
   no_match: 'No object matches a rule',
   unmatched_object: 'Object matches no rule',
   missing_relationship: 'Missing relationship',

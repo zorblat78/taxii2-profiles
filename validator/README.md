@@ -111,7 +111,7 @@ if not errors:
     print("STIX document is valid")
 for error in errors:
     print(error)            # readable message
-    print(error.to_dict())  # error_type, obj_type, rule_name, stix_id, path, missing_values, additional_values, details
+    print(error.to_dict())  # error_type, obj_type, rule_name, stix_ids, path, missing_references, additional_values, details
 ```
 
 `validate_template_schema(template)` returns `(is_valid, [messages])` for a template path or dict without raising, and loads it if valid.
@@ -142,7 +142,8 @@ The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullO
 | error_type | Meaning |
 |---|---|
 | `missing_type` | a type is under its `min_count` |
-| `forbidden_type` | a type or rule is over its `max_count` (`details.objects` lists the type's ids, or `details.matched` the ids the rule matched), or a type is not allowed |
+| `forbidden_type` | an object's type is not listed in the profile and `allow_additional` is false |
+| `extra_matches` | a type or an `id_map` rule is over its `max_count` (`rule_name` is the rule, or empty for the type's own limit; `stix_ids` lists every counted object) |
 | `no_match` | an `id_map` rule is under its `min_count` (`details.candidates` has an entry per other object of the type: `id`, `matched_rule` (the rule that claimed it, or null), and the rule's checks it fails: `missing_extensions` and `failed_properties`, keys of the rule's `property_rules`) |
 | `unmatched_object` | an object of an `id_required` type matched no rule (`details.closest_rules` lists every rule for the type, fewest failures first, each with `rule_name`, `missing_extensions` and `failed_properties`) |
 | `invalid_stix` | an object is not valid STIX 2.1 according to stix2-validator (`details.reason` holds its message, `details.stage` is `envelope` or `resolution`) |
@@ -153,7 +154,9 @@ The stores live in `validator/ObjectStore.py`: `ObjectStore` (interface), `NullO
 | `missing_embedded` | an embedded reference is missing or does not cover its targets (for `covered`, `details.sources` lists the objects that could reference them) |
 | `forbidden_embedded` | an embedded reference holds a value that is not permitted, or has the wrong shape |
 
-Errors name the rules they refer to (`rule_name`, `matched_rule`, `closest_rules[].rule_name`) rather than copying them, so a tool looks the rule up by name in the template. Before `validate_stix_document` returns, one final pass adds two details to every error: `related_ids`, every STIX id the error involves (its `stix_id` first), and `related_errors`, the positions in the returned list of the other errors that involve any of the same objects. For example, an `unmatched_object` and a `no_match` whose candidates include that object point at each other, because fixing the object can clear both.
+`stix_ids` lists the objects at fault: one for most errors, every counted object for `extra_matches`, and none when something is missing from the document as a whole (`missing_type`, `no_match`, a `covered` `missing_embedded`) or it is over `max_objects`. Objects that are only involved, or could be part of a fix, stay in `details`. `rule_name` always names a rule in the template; it is empty when a type limit or a profile-wide setting is behind the error.
+
+Errors name the rules they refer to (`rule_name`, `matched_rule`, `closest_rules[].rule_name`) rather than copying them, so a tool looks the rule up by name in the template. Before `validate_stix_document` returns, one final pass adds two details to every error: `related_ids`, every STIX id the error involves (its `stix_ids` first), and `related_errors`, the positions in the returned list of the other errors that involve any of the same objects. For example, an `unmatched_object` and a `no_match` whose candidates include that object point at each other, because fixing the object can clear both.
 
 ## Tests
 

@@ -12,7 +12,7 @@
       "errors": [
         {
           "error_type": "forbidden_relationship",
-          "stix_id": "relationship--dffd4dea-aefd-51e6-8010-55774f85dbc5",
+          "stix_ids": ["relationship--dffd4dea-aefd-51e6-8010-55774f85dbc5"],
           "details": {
             "reason": "target_additional"
           }
