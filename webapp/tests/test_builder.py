@@ -512,7 +512,10 @@ def test_scale_problems_are_profile_warnings():
     assert any(w.startswith("Scale 'Admiralty Credibility': 'Doubtful' (15 to 39) overlaps 'Improbable'") for w in warnings)
 
 
-def test_a_scale_on_a_property_that_is_not_a_number_is_a_profile_error():
+def test_a_scale_on_a_property_that_is_not_a_number_is_a_profile_error(tmp_path, monkeypatch):
+    types = tmp_path / 'stix_types.json'
+    types.write_text('{"incident": {"name": {"type": "string"}}}', encoding='utf-8')
+    monkeypatch.setattr(service, 'STIX_TYPES_PATH', types)
     template = copy.deepcopy(profile('basic_incident_schema'))
     template['question_order'][0]['subquestions'][0].update(type='scale', scale_name='Admiralty Credibility')  # the name
     result = service.build(template, None, {}, seed='test', timestamp=TS, generate=False)

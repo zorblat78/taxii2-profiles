@@ -28,13 +28,15 @@ from .fixes import apply_operations, FixError  # noqa: E402
 # in app.py), never from environment variables.
 DEFAULT_SCHEMA_PATH = REPO_ROOT / 'schema.json'
 DEFAULT_EXTENSION_DIR = REPO_ROOT / 'extensions'
+# Written by validator/QuestionTypes.py (the container build runs it); without it question types are not checked
+STIX_TYPES_PATH = REPO_ROOT / 'stix_types.json'
 
-# Parsed template schemas by absolute path, so schema.json is read once per process.
+# Parsed schema files by absolute path, so schema.json is read once per process.
 _schema_cache: Dict[Path, Dict[str, Any]] = {}
 
 
 def _schema(path: Optional[str | Path] = None) -> Dict[str, Any]:
-    """The template schema at path (default: schema.json in the repository), read once and cached."""
+    """The JSON file at path (default: schema.json in the repository), read once and cached."""
     key = Path(path or DEFAULT_SCHEMA_PATH).resolve()
     if key not in _schema_cache:
         with open(key, 'r', encoding='utf-8') as fh:
@@ -89,6 +91,7 @@ def build_validator(profile: Any, options: Optional[Dict[str, Any]] = None) -> S
             _schema(options.get('schema_path')), profile,
             stix_validation=bool(options.get('stix_validation', True)),
             extension_dir=extension_dir if extension_dir.is_dir() else None,
+            stix_types=_schema(STIX_TYPES_PATH) if STIX_TYPES_PATH.is_file() else None,
             local_store_dir=options.get('store_dir'),
             max_depth=int(options['max_depth']) if options.get('max_depth') is not None else 1,
             max_objects=int(max_objects) if max_objects not in (None, '') else None,

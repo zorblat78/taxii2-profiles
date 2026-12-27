@@ -98,6 +98,9 @@ Examples (from the project root):
     parser.add_argument('--extensions', type=_existing_dir, default=None, metavar='DIR',
                         help='Folder of STIX extension schemas named <extension-definition id>.json (for example '
                              'extensions/incident-ef7). Objects using these extensions are also checked against them.')
+    parser.add_argument('--stix-types', default=None, metavar='FILE',
+                        help='JSON file written by validator/QuestionTypes.py; the type and is_list of the template\'s '
+                             'questions are checked against it (default: not checked)')
     parser.add_argument('--no-stix-validation', action='store_true',
                         help='Skip STIX 2.1 specification validation (stix2-validator); only the template rules run')
     args = parser.parse_args(argv)
@@ -115,7 +118,7 @@ Examples (from the project root):
                                           max_depth=args.max_depth, max_objects=args.max_objects,
                                           local_store_dir=args.store_dir,
                                           stix_validation=not args.no_stix_validation,
-                                          extension_dir=args.extensions)
+                                          extension_dir=args.extensions, stix_types=args.stix_types)
         result["template_valid"] = True
     except ValidationError as exc:
         result["template_errors"] = [line for line in str(exc.message).splitlines()[1:] if line] or [str(exc.message)]

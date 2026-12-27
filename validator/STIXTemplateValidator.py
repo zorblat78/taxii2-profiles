@@ -19,13 +19,11 @@ from jsonschema import Draft202012Validator, ValidationError
 try:
     from validator.ProfileValidationError import ProfileValidationError
     from validator.ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore, is_stix_id
-    from validator.QuestionTypes import question_type_error
     from validator.RuleMatches import RuleMatches
     from validator.SpecValidator import SpecValidator
 except ImportError:
     from ProfileValidationError import ProfileValidationError
     from ObjectStore import ObjectStore, NullObjectStore, LocalFolderObjectStore, ChainedObjectStore, is_stix_id
-    from QuestionTypes import question_type_error
     from RuleMatches import RuleMatches
     from SpecValidator import SpecValidator
 
@@ -36,6 +34,16 @@ PLACEHOLDER_KEY = "__unresolved_placeholder__"
 UNRESOLVED_BEHAVIORS = ("forbidden", "allowed", "counted")
 
 DEFAULT_MAX_DEPTH = 1
+
+# What a property holds (its type in the stix_types file) -> the question types that can ask for it.
+# A property holding an object has none: a question names a property inside it instead.
+QUESTION_TYPES = {
+    "boolean": ("boolean",), "timestamp": ("timestamp",), "binary": ("binary",), "hex": ("hex",),
+    "integer": ("integer", "scale"), "float": ("float", "scale"),
+    "string": ("text_short", "text_long"),
+    "enum": ("text_short",), "open-vocab": ("text_short",), "identifier": ("text_short",),
+    "object": (),
+}
 
 
 class _ObjectLimitExceeded(Exception):
@@ -71,7 +79,8 @@ class STIXTemplateValidator:
     def __init__(self, schema: Any, template: Dict[str, Any], object_store: Optional[ObjectStore] = None,
                  max_depth: int = DEFAULT_MAX_DEPTH, max_objects: Optional[int] = None,
                  local_store_dir: Optional[Union[str, Path]] = None,
-                 stix_validation: bool = True, extension_dir: Optional[Union[str, Path]] = None):
+                 stix_validation: bool = True, extension_dir: Optional[Union[str, Path]] = None,
+                 stix_types: Optional[Union[str, Path, Dict[str, Any]]] = None):
         """
         Initialize the validator with the TAXII Template Schema and a template.
 
@@ -95,8 +104,10 @@ class STIXTemplateValidator:
                 specification with stix2-validator before any template rule runs. On by default.
             extension_dir: Folder of extension schemas named <extension-definition id>.json, such
                 as extensions/incident-ef7. Objects that use one of these extensions are also
-                checked against its schema when stix_validation is on, and question types for their
-                properties are checked against it when the template is loaded.
+                checked against its schema. Only used when stix_validation is on.
+            stix_types: Path of the JSON file QuestionTypes.py writes (or the loaded dictionary):
+                each STIX object type's properties and what they hold. The type and is_list of
+                every question are checked against it; without it they are not checked.
 
         Raises:
             FileNotFoundError: If schema file does not exist when a path is provided
@@ -128,7 +139,10 @@ class STIXTemplateValidator:
         self.object_store: ObjectStore = object_store if object_store is not None else NullObjectStore()
         self.max_depth = max_depth
         self.max_objects = max_objects
-        self.extension_dir = str(Path(extension_dir).resolve()) if extension_dir is not None else None
+        if isinstance(stix_types, (str, Path)):
+            with open(stix_types, 'r', encoding='utf-8') as f:
+                stix_types = json.load(f)
+        self.stix_types: Dict[str, Any] = stix_types or {}
         self.spec_validator: Optional[SpecValidator] = SpecValidator(extension_dir) if stix_validation else None
         self._reset_template_state()
         self._load_template(template)
@@ -192,14 +206,26 @@ class STIXTemplateValidator:
         return errors
 
     def _question_type_errors(self, template: Dict[str, Any]) -> List[str]:
-        """Every question's type and is_list must fit its STIX property (see QuestionTypes.py)."""
+        """Every question's type and is_list must fit its STIX property. A property stix_types does not
+        list, such as a custom one, is not checked. A fixed question has no type to compare."""
         errors = []
         for n, entry in enumerate(template.get('question_order', []) or [], 1):
             for sub in entry.get('subquestions', []) or []:
-                problem = question_type_error(entry['type'], sub, self.extension_dir)
-                if problem:
-                    errors.append(f"question_order entry {n} ({entry['type']} '{entry['id']}'): subquestion "
-                                  f"'{sub['name']}' {problem}.")
+                path = sub['property_path']
+                prop = self.stix_types.get(entry['type'], {}).get(path)
+                if prop is None:
+                    continue
+                allowed = QUESTION_TYPES[prop['type']]
+                if not allowed:
+                    problem = f"is for {path}, which holds an object; no question type can fill it in"
+                elif sub.get('is_list', False) != prop.get('is_list', False):
+                    problem = f"must have is_list set to {json.dumps(prop.get('is_list', False))} for {path}"
+                elif sub['type'] not in allowed + ('fixed',):
+                    problem = f"has type '{sub['type']}', but {path} permits only: {', '.join(allowed)}"
+                else:
+                    continue
+                errors.append(f"question_order entry {n} ({entry['type']} '{entry['id']}'): subquestion "
+                              f"'{sub['name']}' {problem}.")
         return errors
 
     @staticmethod

@@ -6,7 +6,7 @@ A Python tool for validating TAXII templates and the STIX content submitted agai
 
 0. **Object limit.** If `max_objects` is set and the envelope holds more objects than that, it is rejected (`object_limit_exceeded`) before anything else runs.
 0b. **STIX 2.1 specification check** (on by default). Every envelope object is checked with the OASIS [stix2-validator](https://github.com/oasis-open/cti-stix-validator) against the STIX 2.1 schemas and its "MUST" rules. With an extension folder (`--extensions`), objects that use an extension are also checked against that extension's schema, for example the incident extension in `extensions/incident-ef7`. Any problem rejects the document (`invalid_stix`) before the template rules run. Objects resolved in step 2 are checked the same way. The check is permissive about custom content, as STIX 2.1 allows it: custom properties (`x_...`) and custom object types are accepted (stix2-validator's `strict`, `strict_types` and `strict_properties` are off). stix2-validator warnings (such as values outside an open vocabulary) are not reported. Schema references to the core STIX schemas, written with `https://` or `http://`, are served from stix2-validator's bundled copies, so the check needs no network. It also enforces one rule from the incident extension suite that stix2-validator cannot: an `impact`'s `impact_category` must match its category extension. If `impact_category` is set, the `<category>-ext` extension must be present, and any of the seven defined category extensions (`availability`, `confidentiality`, `economic`, `external`, `integrity`, `physical`, `traceability`) it carries must be the one its `impact_category` names.
-1. **Template check.** The template is validated against `schema.json`, then checked for rules the schema cannot express (a type's `min_count` must cover its rules' `min_count`s, no rule `max_count` above its type's `max_count`, every `scale_name` a `question_order` subquestion uses is defined in `scale_mappings`, and each scale entry has `name`, `default_value`, `min_value` and `max_value` with `min_value <= default_value <= max_value`, or all three null for an answer such as "Not Specified" that leaves the property out, every `question_order` subquestion's `type` and `is_list` fit its STIX property, and so on).
+1. **Template check.** The template is validated against `schema.json`, then checked for rules the schema cannot express (a type's `min_count` must cover its rules' `min_count`s, no rule `max_count` above its type's `max_count`, every `scale_name` a `question_order` subquestion uses is defined in `scale_mappings`, and each scale entry has `name`, `default_value`, `min_value` and `max_value` with `min_value <= default_value <= max_value`, or all three null for an answer such as "Not Specified" that leaves the property out, every `question_order` subquestion's `type` and `is_list` fit its STIX property (when `stix_types` is given), and so on).
 2. **Build the object set.** Every `_ref` and `_refs` property of every object, at any depth (including inside extensions), is collected. Only values that are STIX ids are collected: the object type is lowercase segments separated by single hyphens (starting with a letter; digits are allowed so `ipv4-addr` and `x509-certificate` work), then `--`, then a UUID in 8-4-4-4-12 hex form. The whole value must match (`is_stix_id` in `validator/ObjectStore.py`). Ids not in the envelope are:
     - looked up in the object store when `resolve_external` is true. Lookups are batched: all unknown ids at one level are fetched together with one `get_many` call. Resolved objects are added to the set, are scanned for their own references (level by level, up to `max_depth` levels, default 1), and are validated and counted like envelope objects. Before each lookup, the validator adds the number of ids in the batch (the most the lookup can return) to the objects already collected. If that would pass `max_objects`, the document is rejected (`object_limit_exceeded`) without calling the store. The check counts ids asked for, not ids that turn out to exist.
     - otherwise, or if the store cannot find them, handled by `unresolved_object_behavior`:
@@ -54,25 +54,35 @@ All property rules fail when the property is missing.
 
 ### Question types
 
-A `question_order` subquestion's `type` must be one its STIX property permits (`validator/QuestionTypes.py`), or the
-template is rejected. The property is looked up in the STIX 2.1 schemas and, with an extension folder, the extension
-schemas.
+With `stix_types`, a `question_order` subquestion's `type` and `is_list` must fit its STIX property, or the template is
+rejected. `stix_types` is a JSON file that lists every STIX object type, its properties, what each one holds, and its
+enumeration or open vocabulary values. `validator/QuestionTypes.py` writes it from the STIX 2.1 schemas and an extension
+folder:
 
-| Property | Permitted `type` |
+```bash
+python validator/QuestionTypes.py --extensions extensions --output stix_types.json
+```
+
+| Property holds (`type` in the file) | Permitted question `type` |
 |---|---|
 | `boolean`, `timestamp`, `binary`, `hex` | the type of the same name |
 | `integer`, `float` | the type of the same name, or `scale` |
 | `string` | `text_short`, `text_long` |
-| enum, open vocabulary, identifier | `text_short` |
-| list | the types its elements permit, with `is_list` true (`text_short` for `sectors`, a list of open vocabulary values) |
-| object, dictionary | none; name a property inside it, such as `external_references.external_id` |
+| `enum`, `open-vocab`, `identifier` | `text_short` |
+| `object` | none; name a property inside it, such as `external_references.external_id` |
 
-`is_list` must be true for a list, and false or left out for anything else, so that a user interface can rely on it. A
-value inside a list's elements, such as `external_references.external_id`, is not a list.
+A property marked `"is_list": true` in the file needs `is_list` true; any other needs it false or left out. A `fixed`
+question may be for any property but an object, and its value is not checked. Properties the file does not list, such as
+custom ones, are not checked, and nothing is checked without the file.
 
-`fixed` is accepted when its `default_value` is the kind of value the property (or an element of its list) holds. Whether the profile's own rules
-allow that value is not checked. Properties no schema declares (custom properties and types, and extensions whose schema
-is not in the extension folder) are not checked.
+The file is not in git: the container build writes it as `/app/stix_types.json`, and the web app reads `stix_types.json`
+in the repository's root when it is there. Do not edit it, because the next build replaces it. Put changes in
+`validator/stix_type_overrides.json` instead, which the script applies last. It has the same layout; a property in it
+replaces the generated one, and `null` removes it:
+
+```json
+{"identity": {"x_region": {"type": "enum", "values": ["east", "west"]}, "roles": null}}
+```
 
 ## Installation
 
@@ -100,6 +110,7 @@ python validator/helpers/validate.py -s schema.json -t <template.json> [-d <stix
 - `--max-depth N` (optional): levels of references to resolve when the template sets `resolve_external`. Default `1` (only references made by envelope objects); `0` resolves nothing. Keep it small to reduce the risk of resource exhaustion from deep reference chains.
 - `--max-objects N` (optional): most objects (envelope plus resolved) to analyze. Larger documents are rejected, and a lookup that could take the total over the limit is never made. Must be 1 or more. Default: no limit.
 - `--extensions DIR` (optional): a folder of STIX extension schemas named `<extension-definition id>.json`, such as `extensions` (which holds the incident extension). Objects that use one of these extensions are also checked against its schema. The folder must exist.
+- `--stix-types FILE` (optional): the file `validator/QuestionTypes.py` writes, which the types of the template's questions are checked against (see [Question types](#question-types)). Default: not checked.
 - `--no-stix-validation` (optional): skip the STIX 2.1 specification check and run only the template rules.
 - `--store-dir DIR` (optional): a local cache folder of `<STIX id>.json` files used to resolve referenced objects that are not in the document, when the template sets `resolve_external`. The folder must exist. Default: none (nothing resolves).
 
@@ -153,7 +164,7 @@ Tools built on the validator, such as the example web app in `webapp/`, often ne
 
 ### Resolving external objects
 
-`STIXTemplateValidator(schema, template, object_store=None, max_depth=1, max_objects=None, local_store_dir=None, stix_validation=True, extension_dir=None)`. `stix_validation` and `extension_dir` work as `--no-stix-validation` and `--extensions` above; a missing `extension_dir` raises `ValueError`. `validator.SpecValidator` can also be used on its own: `SpecValidator(extension_dir).validate_objects(objects)` returns a list of problems. When the template sets `resolve_external` to true, ids that are not in the envelope are looked up in the object store one level at a time. The validator first gathers every unknown id referenced by the current level into a set per STIX type (so each id is counted once and the number of objects of each type is known before anything is fetched), then asks for all of them in a single `object_store.get_many(ids)` call, which returns `{id: object}` for the ids it found. The objects found form the next level. Nothing waits on a lookup per id, so a remote store can fetch a whole level in one bulk request (for example TAXII 2.1 `match[id]=a,b,c`) or in parallel. The default store is `NullObjectStore`, a placeholder that resolves nothing. `max_depth` and `max_objects` work as the CLI options above; invalid values raise `ValueError`.
+`STIXTemplateValidator(schema, template, object_store=None, max_depth=1, max_objects=None, local_store_dir=None, stix_validation=True, extension_dir=None, stix_types=None)`. `stix_validation` and `extension_dir` work as `--no-stix-validation` and `--extensions` above; a missing `extension_dir` raises `ValueError`. `validator.SpecValidator` can also be used on its own: `SpecValidator(extension_dir).validate_objects(objects)` returns a list of problems. When the template sets `resolve_external` to true, ids that are not in the envelope are looked up in the object store one level at a time. The validator first gathers every unknown id referenced by the current level into a set per STIX type (so each id is counted once and the number of objects of each type is known before anything is fetched), then asks for all of them in a single `object_store.get_many(ids)` call, which returns `{id: object}` for the ids it found. The objects found form the next level. Nothing waits on a lookup per id, so a remote store can fetch a whole level in one bulk request (for example TAXII 2.1 `match[id]=a,b,c`) or in parallel. The default store is `NullObjectStore`, a placeholder that resolves nothing. `max_depth` and `max_objects` work as the CLI options above; invalid values raise `ValueError`.
 
 `local_store_dir` (CLI `--store-dir`) points at a local cache folder. For each id the validator reads `<folder>/<STIX id>.json`, for example `identity--4cc03dce-515f-55ac-bb52-e7e5e93259bb.json`. The file can hold the object itself, or a bundle, envelope or list containing it. Only well-formed STIX ids (`<type>--<UUID>`) are looked up, so a reference can never read a file outside the folder. A missing file, invalid JSON or a file without an object of that id counts as not found. If you pass both `local_store_dir` and `object_store`, the folder is checked first and `object_store` is tried for the rest. A folder that does not exist raises `ValueError`.
 

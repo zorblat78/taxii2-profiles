@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from jsonschema import ValidationError
 
-from validator.QuestionTypes import is_list_property, permitted_question_types
+from validator import QuestionTypes
 from validator.STIXTemplateValidator import STIXTemplateValidator
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -348,134 +348,102 @@ def test_a_scale_name_must_be_defined_in_scale_mappings():
 INCIDENT_EXT = 'extensions.extension-definition--ef765651-680c-498d-9894-99799f2fa126'
 
 
-@pytest.mark.parametrize('obj_type, path, types', [
-    ('identity', 'name', {'text_short', 'text_long'}),
-    ('identity', 'identity_class', {'text_short'}),  # open vocabulary
-    ('incident', 'created_by_ref', {'text_short'}),  # identifier
-    ('incident', 'confidence', {'integer', 'scale'}),  # from the common properties
-    ('location', 'latitude', {'float', 'scale'}),
-    ('malware', 'is_family', {'boolean'}),
-    ('report', 'published', {'timestamp'}),
-    ('artifact', 'payload_bin', {'binary'}),
-    ('file', 'magic_number_hex', {'hex'}),
-    ('file', 'hashes', set()),  # a dictionary
-    # a list permits what its elements do
-    ('identity', 'roles', {'text_short', 'text_long'}),
-    ('identity', 'sectors', {'text_short'}),  # a list of open vocabulary values
-    ('report', 'object_refs', {'text_short'}),
-    ('identity', 'external_references', set()),
-    ('identity', 'external_references.external_id', {'text_short', 'text_long'}),
-    # extensions: a property extension, a type an extension defines, its predefined extensions, a core one
-    ('incident', INCIDENT_EXT + '.determination', {'text_short'}),
-    ('incident', INCIDENT_EXT + '.criticality', {'integer', 'scale'}),
-    ('event', 'start_time', {'timestamp'}),
-    ('impact', 'extensions.economic-ext.min_amount', {'float', 'scale'}),
-    ('file', 'extensions.pdf-ext.is_optimized', {'boolean'}),
-    # no schema says
-    ('identity', 'x_custom', None),
-    ('x-custom-type', 'name', None),
+@pytest.fixture(scope='module')
+def stix_types():
+    return QuestionTypes.build(ROOT_DIR / 'extensions')
+
+
+@pytest.mark.parametrize('obj_type, path, holds, is_list', [
+    ('identity', 'name', 'string', False),
+    ('identity', 'identity_class', 'open-vocab', False),
+    ('identity', 'sectors', 'open-vocab', True),
+    ('identity', 'external_references', 'object', True),
+    ('identity', 'external_references.external_id', 'string', False),  # one value inside each element
+    ('incident', 'created_by_ref', 'identifier', False),
+    ('incident', 'confidence', 'integer', False),  # from the common properties
+    ('location', 'latitude', 'float', False),
+    ('malware', 'is_family', 'boolean', False),
+    ('report', 'published', 'timestamp', False),
+    ('report', 'object_refs', 'identifier', True),
+    ('artifact', 'payload_bin', 'binary', False),
+    ('file', 'magic_number_hex', 'hex', False),
+    ('file', 'extensions.pdf-ext.is_optimized', 'boolean', False),
+    # extensions: properties added to a type, a type an extension defines, and its own extensions
+    ('incident', INCIDENT_EXT + '.determination', 'enum', False),
+    ('incident', INCIDENT_EXT + '.incident_types', 'open-vocab', True),
+    ('event', 'start_time', 'timestamp', False),
+    ('impact', 'extensions.economic-ext.min_amount', 'float', False),
 ])
-def test_question_types_a_property_permits(obj_type, path, types):
-    assert permitted_question_types(obj_type, path, str(ROOT_DIR / 'extensions')) == types
+def test_stix_types_say_what_each_property_holds(stix_types, obj_type, path, holds, is_list):
+    entry = stix_types[obj_type][path]
+    assert (entry['type'], entry.get('is_list', False)) == (holds, is_list)
 
 
-def _question_errors(question, obj_type='identity', extension_dir=ROOT_DIR / 'extensions'):
+def test_stix_types_list_the_allowed_and_suggested_values(stix_types):
+    assert 'confirmed' in stix_types['incident'][INCIDENT_EXT + '.determination']['values']
+    assert 'organization' in stix_types['identity']['identity_class']['values']
+    assert 'ransomware' in stix_types['malware']['malware_types']['values']
+
+
+def test_overrides_replace_add_and_remove_properties():
+    types = QuestionTypes.build(None, {'identity': {'name': {'type': 'enum', 'values': ['A']}, 'roles': None},
+                                       'x-new': {'size': {'type': 'integer'}}})
+    assert types['identity']['name'] == {'type': 'enum', 'values': ['A']}
+    assert 'roles' not in types['identity'] and 'description' in types['identity']
+    assert types['x-new'] == {'size': {'type': 'integer'}}
+
+
+def _question_errors(question, stix_types, obj_type='identity'):
     """The errors for a template that asks one question, [] if it is valid."""
     template = {"object_limits": {obj_type: {"min_count": 1, "id_map": [{"name": "r", "ids": ["r"]}]}},
                 "scale_mappings": {"S": [{"name": "All", "min_value": 0, "default_value": 50, "max_value": 100}]},
                 "question_order": [{"id": "r", "type": obj_type,
                                     "subquestions": [{"name": "Q", "details": "d", **question}]}]}
     try:
-        STIXTemplateValidator(load_json(SCHEMA_PATH), template, extension_dir=extension_dir)
+        STIXTemplateValidator(load_json(SCHEMA_PATH), template, stix_types=stix_types)
     except ValidationError as err:
         return err.message.splitlines()[1:]
     return []
 
 
-def test_a_question_type_must_fit_its_property():
-    where = "question_order entry 1 (identity 'r'): subquestion 'Q' "
-    assert _question_errors({'property_path': 'name', 'type': 'text_long'}) == []
-    assert _question_errors({'property_path': 'name', 'type': 'integer'}) == [
-        where + "has type 'integer', but name permits only: text_long, text_short."]
-    assert _question_errors({'property_path': 'identity_class', 'type': 'text_long'}) == [
-        where + "has type 'text_long', but identity_class permits only: text_short."]
-    assert _question_errors({'property_path': 'external_references', 'type': 'text_short'}) == [
-        where + "is for external_references, which holds an object; no question type can fill it in."]
-
-
-def test_a_scale_question_needs_a_number():
-    assert _question_errors({'property_path': 'confidence', 'type': 'scale', 'scale_name': 'S'}) == []
-    assert "has type 'scale', but name permits only" in _question_errors(
-        {'property_path': 'name', 'type': 'scale', 'scale_name': 'S'})[0]
-
-
-@pytest.mark.parametrize('obj_type, path, value, fits', [
-    ('identity', 'identity_class', 'organization', True),
-    ('identity', 'identity_class', 5, False),
-    ('identity', 'confidence', 50, True),
-    ('identity', 'confidence', 50.5, False),
-    ('identity', 'confidence', 'high', False),
-    ('location', 'latitude', 50, True),
-    ('malware', 'is_family', 'true', False),
-    ('malware', 'is_family', True, True),
-    ('malware', 'is_family', False, True),
-    ('malware', 'is_family', 1, False),
-    ('identity', 'confidence', True, False),
-    ('identity', 'name', True, False),
-    ('identity', 'external_references', 'x', False),
-    ('identity', 'x_custom', 5, True),
+@pytest.mark.parametrize('path, question, problem', [
+    ('name', {'type': 'text_long'}, None),
+    ('name', {'type': 'integer'}, "has type 'integer', but name permits only: text_short, text_long"),
+    ('name', {'type': 'scale', 'scale_name': 'S'}, "has type 'scale', but name permits only: text_short, text_long"),
+    ('confidence', {'type': 'scale', 'scale_name': 'S'}, None),
+    ('identity_class', {'type': 'text_long'}, "has type 'text_long', but identity_class permits only: text_short"),
+    ('identity_class', {'type': 'fixed', 'default_value': 'organization'}, None),
+    ('external_references', {'type': 'text_short', 'is_list': True},
+     "is for external_references, which holds an object; no question type can fill it in"),
+    ('external_references.external_id', {'type': 'text_short'}, None),
+    ('sectors', {'type': 'text_short', 'is_list': True}, None),
+    ('sectors', {'type': 'text_short'}, "must have is_list set to true for sectors"),  # left out means false
+    ('sectors', {'type': 'fixed', 'default_value': 'defense'}, "must have is_list set to true for sectors"),
+    ('name', {'type': 'text_short', 'is_list': True}, "must have is_list set to false for name"),
+    ('x_custom', {'type': 'integer', 'is_list': True}, None),  # not in the file, so not checked
 ])
-def test_a_fixed_question_needs_a_value_the_property_can_hold(obj_type, path, value, fits):
-    errors = _question_errors({'property_path': path, 'type': 'fixed', 'default_value': value}, obj_type)
-    assert (errors == []) == fits, errors
+def test_a_question_must_fit_its_property(stix_types, path, question, problem):
+    expected = [f"question_order entry 1 (identity 'r'): subquestion 'Q' {problem}."] if problem else []
+    assert _question_errors({'property_path': path, **question}, stix_types) == expected
 
 
-def test_extension_questions_are_not_checked_without_the_extension_schema():
-    question = {'property_path': INCIDENT_EXT + '.determination', 'type': 'integer'}
-    assert len(_question_errors(question, 'incident')) == 1
-    assert _question_errors(question, 'incident', extension_dir=None) == []
+def test_questions_are_not_checked_without_stix_types():
+    assert _question_errors({'property_path': 'name', 'type': 'integer'}, None) == []
+
+
+def test_stix_types_can_be_a_file(stix_types, tmp_path):
+    (tmp_path / 'types.json').write_text(json.dumps(stix_types), encoding='utf-8')
+    assert _question_errors({'property_path': 'name', 'type': 'integer'}, tmp_path / 'types.json') != []
+
+
+@pytest.mark.parametrize('profile', sorted(PROFILES_DIR.glob('*.json')), ids=lambda p: p.stem)
+def test_example_profiles_fit_the_stix_types(stix_types, profile):
+    STIXTemplateValidator(load_json(SCHEMA_PATH), load_json(profile), stix_types=stix_types)
 
 
 def test_every_question_must_have_a_type():
-    assert any("'type' is a required property" in e for e in _question_errors({'property_path': 'name'}))
-    assert _question_errors({'property_path': 'name', 'type': None}) != []
-
-
-@pytest.mark.parametrize('obj_type, path, is_list', [
-    ('identity', 'sectors', True),
-    ('report', 'object_refs', True),
-    ('incident', INCIDENT_EXT + '.incident_types', True),
-    ('event', 'event_types', True),
-    ('identity', 'name', False),
-    ('incident', INCIDENT_EXT + '.determination', False),
-    ('identity', 'external_references.external_id', False),  # one value inside each element
-])
-def test_is_list_must_agree_with_the_property(obj_type, path, is_list):
-    assert is_list_property(obj_type, path, str(ROOT_DIR / 'extensions')) == is_list
-    question = {'property_path': path, 'type': 'text_short'}
-    assert (_question_errors({**question, 'is_list': True}, obj_type) == []) == is_list
-    # left out means false, so a list has to say it is one
-    assert (_question_errors({**question, 'is_list': False}, obj_type) == []) == (not is_list)
-    assert (_question_errors(question, obj_type) == []) == (not is_list)
-
-
-def test_is_list_errors_say_what_to_change():
-    where = "question_order entry 1 (identity 'r'): subquestion 'Q' "
-    assert _question_errors({'property_path': 'sectors', 'type': 'text_short'}) == [
-        where + "is for sectors, which holds a list; it needs is_list set to true."]
-    assert _question_errors({'property_path': 'name', 'type': 'text_short', 'is_list': True}) == [
-        where + "has is_list set to true, but name holds a single value."]
-
-
-def test_a_fixed_list_question_gives_one_element():
-    question = {'property_path': 'sectors', 'type': 'fixed', 'is_list': True}
-    assert _question_errors({**question, 'default_value': 'defense'}) == []
-    assert _question_errors({**question, 'default_value': 5}) != []
-
-
-def test_is_list_is_not_checked_for_a_property_no_schema_declares():
-    for is_list in (True, False):
-        assert _question_errors({'property_path': 'x_custom', 'type': 'text_short', 'is_list': is_list}) == []
+    assert any("'type' is a required property" in e for e in _question_errors({'property_path': 'name'}, None))
+    assert _question_errors({'property_path': 'name', 'type': None}, None) != []
 
 
 # -- embedded references infer their shape -------------------------------------------------

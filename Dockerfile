@@ -50,6 +50,13 @@ ARG ATTACK_VERSION
 RUN python build_data.py --attack-version "${ATTACK_VERSION}" --cache /out/cache \
         --specs common_extensions/extension-definition-specifications --local local-extensions --extensions /out/extensions
 
+# ---- types: list every STIX object type and property for the validator's question checks ---------
+FROM python:${PYTHON_VERSION}-slim-trixie AS types
+COPY --from=deps /deps /deps
+COPY --from=data /out/extensions /extensions
+COPY validator /validator
+RUN PYTHONPATH=/deps python /validator/QuestionTypes.py --extensions /extensions --output /stix_types.json
+
 # ---- runtime: distroless Python, no shell or package manager, runs as a non-root user ---------
 FROM gcr.io/distroless/python3-debian13:nonroot
 WORKDIR /app
@@ -61,6 +68,7 @@ COPY examples/profiles ./examples/profiles
 COPY examples/stix ./examples/stix
 COPY --from=data /out/extensions ./extensions
 COPY --from=data /out/cache ./cache
+COPY --from=types /stix_types.json ./stix_types.json
 
 ENV PYTHONPATH=/deps:/app \
     PYTHONDONTWRITEBYTECODE=1 \

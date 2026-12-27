@@ -40,14 +40,21 @@ settings are keyword arguments of `create_app(...)`, for use with another WSGI s
 
 The `Dockerfile` at the repository root builds an image (about 39 MB compressed) whose runtime is
 Google's distroless Python image (`gcr.io/distroless/python3-debian13:nonroot`): no shell, no
-package manager, running as a non-root user. It serves with waitress on port 8080. Three build
+package manager, running as a non-root user. It serves with waitress on port 8080. Four build
 stages feed it, and only their reduced output is copied into the runtime image:
 
 | Stage | Does | Copied into the image |
 |---|---|---|
 | `deps` (`python:3.13-slim`) | Installs the runtime dependencies (no pytest). | `/deps` |
 | `data` (`python:3.13`, which has git) | Downloads MITRE ATT&CK enterprise, ICS and mobile bundles from [attack-stix-data](https://github.com/mitre-attack/attack-stix-data) and writes each object, unchanged, to its own `<STIX id>.json` file, the object store layout. Sparsely fetches `extension-definition-specifications` from [cti-stix-common-objects](https://github.com/oasis-open/cti-stix-common-objects) at a fixed commit and copies its `.json` files, unchanged and in their folders, leaving out the `examples` folders. Documents, icons, scripts, examples and the bulk bundles stay in this stage. Folders of the repository's `extensions/` replace downloaded folders with the same name. | `/app/cache` (31,796 files, about 50 MB, for ATT&CK 20.1), `/app/extensions` (51 files) |
+| `types` (`python:3.13-slim`) | Runs `validator/QuestionTypes.py` over the STIX 2.1 schemas and the merged extension schemas, to list every STIX object type and property (see `validator/README.md`). | `/app/stix_types.json` |
 | runtime (distroless) | | plus the validator, the web app, `schema.json`, the example profiles and samples |
+
+To see what the image checks questions against, copy the file out of it:
+
+```bash
+docker create --name types stix-checker && docker cp types:/app/stix_types.json . && docker rm types
+```
 
 The data stage is done by `docker/build_data.py` (tests in `docker/test_build_data.py`). Nothing in
 the STIX content or schemas is changed. ATT&CK objects keep their `x_mitre_...` properties and

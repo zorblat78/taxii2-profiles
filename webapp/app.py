@@ -278,6 +278,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     for p in library.profiles.values():
         shown = p.name if p.label == p.name else f"{p.label} ({p.path.name})"
         print(f"  {'ok     ' if p.valid else 'INVALID'} {shown}" + ("" if p.valid else f": {' '.join(p.errors)}"))
+    if not service.STIX_TYPES_PATH.is_file():
+        print(f"note: {service.STIX_TYPES_PATH.name} not found, so question types are not checked (see validator/README.md)")
     if args.server == 'waitress':
         try:
             from waitress import serve

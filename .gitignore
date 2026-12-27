@@ -6,3 +6,6 @@ deploy/
 # AWS Lambda package (lambda/build.sh)
 build/
 dist/
+
+# Written by validator/QuestionTypes.py
+/stix_types.json
